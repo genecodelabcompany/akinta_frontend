@@ -1,0 +1,96 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+
+@layer base {
+  :root {
+    --color-navy: #0F172A;
+    --color-green: #16A34A;
+    --color-green-light: #DCFCE7;
+    --color-gold: #F59E0B;
+    --color-surface: #F8FAFC;
+    --color-border: #E2E8F0;
+  }
+
+  * { box-sizing: border-box; }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    font-family: 'Inter', system-ui, sans-serif;
+    background-color: #F8FAFC;
+    color: #0F172A;
+    line-height: 1.6;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-weight: 600;
+    line-height: 1.3;
+    color: #0F172A;
+  }
+}
+
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg font-medium text-sm transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed; }
+  .btn-primary { @apply btn bg-green-700 text-white hover:bg-green-800 shadow-sm; }
+  .btn-secondary { @apply btn bg-slate-900 text-white hover:bg-slate-800 shadow-sm; }
+  .btn-outline { @apply btn border border-slate-200 bg-white text-slate-900 hover:bg-slate-50; }
+  .btn-ghost { @apply btn text-slate-700 hover:bg-slate-50; }
+  .btn-danger { @apply btn bg-red-600 text-white hover:bg-red-700; }
+  .btn-lg { @apply px-6 py-3 text-base rounded-xl; }
+  .btn-sm { @apply px-3 py-1.5 text-xs rounded-md; }
+
+  .card { @apply bg-white rounded-xl border border-slate-200 shadow-sm p-6; }
+  .card-sm { @apply bg-white rounded-lg border border-slate-200 shadow-sm p-4; }
+
+  .input { @apply w-full px-4 py-2.5 rounded-lg border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent; }
+  .input-error { @apply border-red-500 focus:ring-red-500; }
+  .label { @apply block text-sm font-medium text-slate-700 mb-1.5; }
+
+  .badge { @apply inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium; }
+  .badge-green { @apply badge bg-green-100 text-green-700; }
+  .badge-navy { @apply badge bg-slate-100 text-slate-700; }
+  .badge-gold { @apply badge bg-yellow-100 text-yellow-700; }
+  .badge-red { @apply badge bg-red-100 text-red-700; }
+  .badge-gray { @apply badge bg-slate-100 text-slate-600; }
+  .badge-blue { @apply badge bg-blue-100 text-blue-700; }
+  .badge-purple { @apply badge bg-purple-100 text-purple-700; }
+
+  .sidebar { @apply fixed inset-y-0 left-0 z-50 w-64 bg-slate-900 text-white flex flex-col; }
+  .sidebar-link { @apply flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:text-white hover:bg-white/10 transition-colors; }
+  .sidebar-link-active { @apply sidebar-link bg-white/10 text-white; }
+
+  .table-wrapper { @apply w-full overflow-x-auto rounded-xl border border-slate-200; }
+  .table { @apply w-full border-collapse; }
+  .table th { @apply px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider bg-slate-50 border-b border-slate-200; }
+  .table td { @apply px-4 py-3.5 text-sm border-b border-slate-100 last:border-0; }
+  .table tr:hover td { @apply bg-slate-50; }
+
+  .stat-card { @apply card flex flex-col gap-1; }
+  .stat-value { @apply text-2xl font-bold text-slate-900; }
+  .stat-label { @apply text-sm text-slate-500; }
+
+  .skeleton { @apply bg-slate-200 rounded animate-pulse; }
+  .empty-state { @apply flex flex-col items-center justify-center py-16 px-4 text-center; }
+  .page-header { @apply flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8; }
+  .page-title { @apply text-2xl font-bold text-slate-900; }
+
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: #E2E8F0 transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar { width: 5px; height: 5px; }
+  .scrollbar-thin::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 3px; }
+}
+
+@layer utilities {
+  .text-balance { text-wrap: balance; }
+}
+
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slideUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
