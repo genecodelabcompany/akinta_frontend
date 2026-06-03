@@ -1,17 +1,7 @@
 {
   "permissions": {
     "allow": [
-      "Bash(npx create-next-app@latest . --typescript --tailwind --eslint --app --src-dir --import-alias \"@/*\" --yes)",
-      "Bash(npm --version)",
-      "Read(//usr/local/bin/**)",
-      "Read(//opt/homebrew/**)",
-      "Read(//Users/macbookpro/.nvm/versions/**)",
-      "Read(//usr/bin/**)",
-      "Read(//usr/**)",
-      "Read(//opt/**)",
-      "Read(//System/Volumes/Data/home/**)",
-      "Read(//Users/macbookpro/**)",
-      "Bash(node /Users/macbookpro/Desktop/akin/node_modules/next/dist/bin/next build)"
+      "PowerShell(npm install 2>&1)"
     ]
   }
 }
