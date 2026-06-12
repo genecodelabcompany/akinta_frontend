@@ -7,6 +7,7 @@ export interface KintaSession {
   name: string
   role: string
   avatar: string
+  permissions: string[]
   expires: number
 }
 
@@ -15,6 +16,7 @@ const ROLE_MAP: Record<string, string> = {
   SELLER: 'seller',
   LOGISTICS: 'rider',
   ADMIN: 'admin',
+  SUPER_ADMIN: 'admin',
 }
 
 const ROLE_MAP_REVERSE: Record<string, string> = {
@@ -55,8 +57,15 @@ function buildSession(user: any, remember: boolean): KintaSession {
     name: `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() || user.email,
     role,
     avatar: user.avatar ?? `https://i.pravatar.cc/80?u=${encodeURIComponent(user.email)}`,
+    permissions: Array.isArray(user.permissions) ? user.permissions : [],
     expires,
   }
+}
+
+/** Does the current admin session have a given section permission? `*` = all. */
+export function hasPermission(scope: string): boolean {
+  const perms = session.value?.permissions || []
+  return perms.includes('*') || perms.includes(scope)
 }
 
 export function useAuth() {
@@ -109,5 +118,65 @@ export function useAuth() {
     return res.data
   }
 
-  return { isAuthenticated, session, login, register, logout, forgotPassword, getMe }
+  /**
+   * Validate the stored session against the server on app boot. Keeps the local
+   * session in sync with the server's active role and clears it if the token is
+   * no longer valid. Safe to call when not logged in (no-op).
+   */
+  async function init(): Promise<void> {
+    if (!session.value || !localStorage.getItem('kinta_access_token')) return
+    try {
+      const me = await getMe()
+      if (me) {
+        const role = ROLE_MAP[me.activeRole] ?? session.value.role
+        const updated: KintaSession = {
+          ...session.value,
+          id: me.id ?? session.value.id,
+          email: me.email ?? session.value.email,
+          name: `${me.firstName ?? ''} ${me.lastName ?? ''}`.trim() || session.value.name,
+          role,
+          permissions: Array.isArray(me.permissions) ? me.permissions : (session.value.permissions || []),
+        }
+        localStorage.setItem(SESSION_KEY, JSON.stringify(updated))
+        localStorage.setItem('kinta_role', role)
+        session.value = updated
+        isAuthenticated.value = true
+      }
+    } catch {
+      // Token invalid and refresh failed → drop the stale session locally.
+      localStorage.removeItem(SESSION_KEY)
+      localStorage.removeItem('kinta_role')
+      clearTokens()
+      session.value = null
+      isAuthenticated.value = false
+    }
+  }
+
+  function hasRole(role: string): boolean {
+    return session.value?.role === role
+  }
+
+  /** Update name / phone / avatar and sync the local session. */
+  async function updateProfile(payload: { firstName?: string; lastName?: string; phone?: string; avatar?: string }) {
+    const { data: res } = await api.patch('/auth/profile', payload)
+    const u = res.data
+    if (session.value) {
+      const updated: KintaSession = {
+        ...session.value,
+        name: `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() || session.value.name,
+        avatar: u.avatar ?? session.value.avatar,
+      }
+      localStorage.setItem(SESSION_KEY, JSON.stringify(updated))
+      session.value = updated
+    }
+    return u
+  }
+
+  /** Change password. The server invalidates sessions, so the caller should re-login. */
+  async function changePassword(currentPassword: string, newPassword: string) {
+    const { data: res } = await api.post('/auth/change-password', { currentPassword, newPassword })
+    return res.data
+  }
+
+  return { isAuthenticated, session, login, register, logout, forgotPassword, getMe, init, hasRole, updateProfile, changePassword }
 }

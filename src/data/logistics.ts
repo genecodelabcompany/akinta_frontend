@@ -94,7 +94,7 @@ export const logisticsTxns: LogisticsTxn[] = [
 
 export const logisticsNavItems: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard',     icon: 'home',     path: '/logistics/dashboard' },
-  { id: 'jobs',      label: 'Deliveries',    icon: 'box',      path: '/logistics/jobs',      badge: '8' },
+  { id: 'jobs',      label: 'Deliveries',    icon: 'box',      path: '/logistics/jobs' },
   { id: 'routes',    label: 'Route Planner', icon: 'map',      path: '/logistics/routes' },
   { id: 'earnings',  label: 'Wallet',        icon: 'wallet',   path: '/logistics/earnings' },
   { id: 'team',      label: 'My Team',       icon: 'users',    path: '/logistics/team' },

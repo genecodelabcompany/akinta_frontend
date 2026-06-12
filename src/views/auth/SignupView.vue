@@ -2,6 +2,9 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
+import { uploadsService } from '@/services/uploads'
+import api from '@/services/api'
+import { toast } from '@/composables/useToast'
 import AppIcon from '@/components/AppIcon.vue'
 import KintaLogo from '@/components/KintaLogo.vue'
 
@@ -16,6 +19,22 @@ const step = ref(0)
 const personal = reactive({ name: '', email: '', phone: '', city: '' })
 const business = reactive({ storeName: '', type: '', category: '', description: '', website: '' })
 const idVerify  = reactive({ idType: 'ghana-card', idNumber: '', tin: '', regNumber: '' })
+const idFileInput = ref<HTMLInputElement | null>(null)
+const idDoc = reactive<{ file: File | null; name: string; sizeLabel: string; preview: string }>({ file: null, name: '', sizeLabel: '', preview: '' })
+
+function pickIdFile() { idFileInput.value?.click() }
+function clearIdFile() { idDoc.file = null; idDoc.name = ''; idDoc.sizeLabel = ''; idDoc.preview = ''; if (idFileInput.value) idFileInput.value.value = '' }
+function onIdFile(e: Event) {
+  const file = (e.target as HTMLInputElement).files?.[0]
+  if (!file) return
+  const okType = ['image/png', 'image/jpeg', 'application/pdf'].includes(file.type)
+  if (!okType) { toast.error('Use a JPG, PNG or PDF file'); return }
+  if (file.size > 5 * 1024 * 1024) { toast.error('File must be under 5 MB'); return }
+  idDoc.file = file
+  idDoc.name = file.name
+  idDoc.sizeLabel = `${(file.size / 1024 / 1024).toFixed(2)} MB`
+  idDoc.preview = file.type.startsWith('image/') ? URL.createObjectURL(file) : ''
+}
 const payout    = reactive({ method: 'momo', bankName: '', accountNumber: '', momoNetwork: 'MTN', momoNumber: '' })
 const vehicle   = reactive({ type: '', make: '', model: '', year: '', plate: '', color: '' })
 const license   = reactive({ ghCardNumber: '', licenceNumber: '', yearsExperience: '', zone: '' })
@@ -160,6 +179,25 @@ async function handleSignup() {
 
     // Auto-login immediately after registration
     await login(personal.email, security.password, true)
+
+    // Sellers: upload the KYC document (now authenticated) and submit KYC details.
+    if (role.value === 'seller') {
+      try {
+        let documentUrl: string | undefined
+        if (idDoc.file) {
+          const up = await uploadsService.image(idDoc.file)
+          documentUrl = up.url
+        }
+        await api.post('/auth/kyc', {
+          idType: idVerify.idType,
+          idNumber: idVerify.idNumber || undefined,
+          tin: idVerify.tin || undefined,
+          regNumber: idVerify.regNumber || undefined,
+          documentUrl,
+        })
+      } catch { /* non-fatal — seller can re-submit KYC from the dashboard */ }
+    }
+
     done.value = true
   } catch (err: any) {
     serverError.value =
@@ -367,10 +405,20 @@ const idTypes       = [{ v:'ghana-card', l:'Ghana Card' }, { v:'passport', l:'Pa
               <input v-model="idVerify.regNumber" class="form-input" placeholder="BN-XXXXXXXX / CS-XXXXXX"/>
             </div>
             <div class="upload-zone">
-              <AppIcon name="upload" :size="24" style="color:var(--muted-2)"/>
-              <div style="font-weight:600;font-size:14px;margin-top:10px">Upload ID document</div>
-              <div class="muted" style="font-size:12.5px;margin-top:4px">Front & back · JPG, PNG or PDF · Max 5MB</div>
-              <button class="btn btn-ghost btn-sm" style="margin-top:12px">Choose file</button>
+              <input ref="idFileInput" type="file" accept="image/png,image/jpeg,application/pdf" style="display:none" @change="onIdFile" />
+              <template v-if="!idDoc.file">
+                <AppIcon name="upload" :size="24" style="color:var(--muted-2)"/>
+                <div style="font-weight:600;font-size:14px;margin-top:10px">Upload ID document</div>
+                <div class="muted" style="font-size:12.5px;margin-top:4px">Front &amp; back · JPG, PNG or PDF · Max 5MB</div>
+                <button type="button" class="btn btn-ghost btn-sm" style="margin-top:12px" @click="pickIdFile">Choose file</button>
+              </template>
+              <template v-else>
+                <img v-if="idDoc.preview" :src="idDoc.preview" alt="" style="max-height:120px;border-radius:8px;object-fit:contain" />
+                <AppIcon v-else name="receipt" :size="28" style="color:var(--accent)" />
+                <div style="font-weight:600;font-size:13.5px;margin-top:10px;word-break:break-all">{{ idDoc.name }}</div>
+                <div class="muted" style="font-size:12px;margin-top:2px">{{ idDoc.sizeLabel }}</div>
+                <button type="button" class="btn btn-ghost btn-sm" style="margin-top:10px" @click="clearIdFile">Remove</button>
+              </template>
             </div>
             <button class="btn btn-primary" style="width:100%;justify-content:center;padding:14px;margin-top:16px" @click="next">Continue →</button>
           </template>

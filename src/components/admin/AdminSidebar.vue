@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { adminNavItems, adminNavFootItems } from '@/data/admin'
+import { hasPermission } from '@/composables/useAuth'
 import AppIcon from '@/components/AppIcon.vue'
 import KintaLogo from '@/components/KintaLogo.vue'
 
@@ -11,6 +13,11 @@ const route  = useRoute()
 const router = useRouter()
 
 const isActive = (path: string) => route.path === path
+
+// Dashboard is always visible; every other item maps 1:1 to a permission scope.
+function canSee(id: string) { return id === 'dashboard' || hasPermission(id) }
+const navItems = computed(() => adminNavItems.filter((n) => canSee(n.id)))
+const footItems = computed(() => adminNavFootItems.filter((n) => canSee(n.id)))
 
 async function navigate(path: string) {
   await router.push(path)
@@ -26,7 +33,7 @@ async function navigate(path: string) {
 
     <nav class="nav">
       <button
-        v-for="n in adminNavItems"
+        v-for="n in navItems"
         :key="n.id"
         :class="['nav-item', isActive(n.path) ? 'active' : '']"
         @click="navigate(n.path)"
@@ -36,10 +43,10 @@ async function navigate(path: string) {
         <span v-if="n.badge" class="nav-badge">{{ n.badge }}</span>
       </button>
 
-      <div class="nav-label">System</div>
+      <div v-if="footItems.length" class="nav-label">System</div>
 
       <button
-        v-for="n in adminNavFootItems"
+        v-for="n in footItems"
         :key="n.id"
         :class="['nav-item', isActive(n.path) ? 'active' : '']"
         @click="navigate(n.path)"

@@ -1,43 +1,70 @@
 <script setup lang="ts">
-import { ref, computed, inject } from 'vue'
+import { ref, computed, onMounted, inject } from 'vue'
 import { CurrencyKey } from '@/composables/useCurrency'
-import { adminTxns } from '@/data/admin'
-import { TINTS } from '@/data'
+import { adminService } from '@/services/admin'
+import { apiErrorMessage } from '@/composables/useAsyncData'
+import { toast } from '@/composables/useToast'
 import StatCard from '@/components/StatCard.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import AppBadge from '@/components/AppBadge.vue'
 
 const currency = inject(CurrencyKey)!
-const fmt      = computed(() => currency.fmt.value)
+const fmt = computed(() => currency.fmt.value)
 
-const searchQ    = ref('')
+const searchQ = ref('')
 const activeType = ref('All')
-const types      = ['All', 'Sale', 'Payout', 'Refund', 'Subscription']
+const raw = ref<any[]>([])
+const loading = ref(false)
 
-const typeTint: Record<string, string> = {
-  Sale: 'green', Payout: 'blue', Refund: 'rose', Subscription: 'violet', 'Sourcing fee': 'gold',
-}
 const typeColor: Record<string, [string, string]> = {
-  Sale:         ['#dcfce7', '#15803d'],
-  Payout:       ['#eff6ff', '#1d4ed8'],
-  Refund:       ['#fef2f2', '#b91c1c'],
-  Subscription: ['#f5f3ff', '#6d28d9'],
-  'Sourcing fee': ['#fef9c3', '#92400e'],
+  Credit: ['#dcfce7', '#15803d'],
+  Topup: ['#dcfce7', '#15803d'],
+  'Escrow Release': ['#eff6ff', '#1d4ed8'],
+  Commission: ['#f5f3ff', '#6d28d9'],
+  Refund: ['#fef2f2', '#b91c1c'],
+  Withdrawal: ['#fef2f2', '#b91c1c'],
+  Debit: ['#fef2f2', '#b91c1c'],
 }
+function humanize(t: string) { return t.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) }
+const IN_TYPES = ['CREDIT', 'TOPUP', 'ESCROW_RELEASE', 'REFERRAL_REWARD', 'REFUND', 'COMMISSION']
+
+const mapped = computed(() =>
+  raw.value.map((t) => ({
+    id: t.reference?.slice(-10) || t.id.slice(-10),
+    type: humanize(t.type),
+    party: t.wallet ? `${t.wallet.type} · ${t.wallet.currency}` : '—',
+    method: 'Wallet',
+    status: 'COMPLETED',
+    fee: 0,
+    amount: Number(t.amount),
+    dir: IN_TYPES.includes(t.type) ? 'in' : 'out',
+  })),
+)
+const types = computed(() => ['All', ...Array.from(new Set(mapped.value.map((t) => t.type)))].slice(0, 7))
 
 const filtered = computed(() => {
-  let list = adminTxns
-  if (activeType.value !== 'All') list = list.filter(t => t.type === activeType.value)
-  if (searchQ.value) list = list.filter(t =>
-    t.id.toLowerCase().includes(searchQ.value.toLowerCase()) ||
-    t.party.toLowerCase().includes(searchQ.value.toLowerCase()) ||
-    t.type.toLowerCase().includes(searchQ.value.toLowerCase())
-  )
+  let list = mapped.value
+  if (activeType.value !== 'All') list = list.filter((t) => t.type === activeType.value)
+  if (searchQ.value) {
+    const q = searchQ.value.toLowerCase()
+    list = list.filter((t) => t.id.toLowerCase().includes(q) || t.party.toLowerCase().includes(q) || t.type.toLowerCase().includes(q))
+  }
   return list
 })
 
-const totalVolume  = computed(() => filtered.value.reduce((s, t) => s + t.amount, 0))
-const totalFees    = computed(() => filtered.value.reduce((s, t) => s + (t.fee || 0), 0))
+const totalVolume = computed(() => filtered.value.reduce((s, t) => s + t.amount, 0))
+const totalFees = computed(() => mapped.value.filter((t) => t.type === 'Commission').reduce((s, t) => s + t.amount, 0))
+const payouts = computed(() => mapped.value.filter((t) => t.type === 'Escrow Release').reduce((s, t) => s + t.amount, 0))
+const refunds = computed(() => mapped.value.filter((t) => t.type === 'Refund').reduce((s, t) => s + t.amount, 0))
+const credits = computed(() => mapped.value.filter((t) => t.dir === 'in').reduce((s, t) => s + t.amount, 0))
+
+async function load() {
+  loading.value = true
+  try { raw.value = (await adminService.transactions()) || [] }
+  catch (e: any) { toast.error(apiErrorMessage(e)) }
+  finally { loading.value = false }
+}
+onMounted(load)
 </script>
 
 <template>
@@ -57,10 +84,10 @@ const totalFees    = computed(() => filtered.value.reduce((s, t) => s + (t.fee |
 
     <!-- KPIs -->
     <div class="grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:var(--gap)">
-      <StatCard icon="dollar"  tint="green"  label="GMV (7d)"           :value="fmt(389420, {decimals:0})" delta="19%" :up="true" />
-      <StatCard icon="receipt" tint="blue"   label="Platform fees"      :value="fmt(35160, {decimals:0})"  delta="14%" :up="true" />
-      <StatCard icon="wallet"  tint="violet" label="Payouts to sellers" :value="fmt(298400, {decimals:0})" delta="17%" :up="true" />
-      <StatCard icon="x"       tint="rose"   label="Refunds issued"     :value="fmt(4180, {decimals:0})"   delta="3%"  :up="false" />
+      <StatCard icon="dollar"  tint="green"  label="Credits volume"     :value="fmt(credits, {decimals:0})" delta="" :up="true" />
+      <StatCard icon="receipt" tint="blue"   label="Platform fees"      :value="fmt(totalFees, {decimals:0})" delta="" :up="true" />
+      <StatCard icon="wallet"  tint="violet" label="Payouts to sellers" :value="fmt(payouts, {decimals:0})" delta="" :up="true" />
+      <StatCard icon="x"       tint="rose"   label="Refunds issued"     :value="fmt(refunds, {decimals:0})" delta="" :up="false" />
     </div>
 
     <!-- Table card -->
@@ -148,8 +175,8 @@ const totalFees    = computed(() => filtered.value.reduce((s, t) => s + (t.fee |
       </div>
 
       <div class="tv-table-footer">
-        <span class="cell-mut">Showing {{ filtered.length }} of {{ adminTxns.length }} transactions</span>
-        <button class="btn btn-ghost btn-sm">Load more</button>
+        <span class="cell-mut">Showing {{ filtered.length }} of {{ mapped.length }} transactions</span>
+        <button class="btn btn-ghost btn-sm" @click="load">Refresh</button>
       </div>
     </div>
 

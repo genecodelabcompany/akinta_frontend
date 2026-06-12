@@ -2,7 +2,7 @@ import { ref, computed } from 'vue'
 import type { BuyerProduct, CartItem } from '@/data/buyer'
 
 const cart = ref<CartItem[]>([])
-const wishlist = ref<string[]>(['B3'])
+const wishlist = ref<string[]>([])
 
 export function useBuyerStore() {
   const cartCount = computed(() => cart.value.reduce((s, c) => s + c.qty, 0))

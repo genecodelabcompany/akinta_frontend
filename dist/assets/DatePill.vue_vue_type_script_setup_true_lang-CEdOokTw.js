@@ -1,1 +1,0 @@
-import{_ as a}from"./AppIcon.vue_vue_type_script_setup_true_lang-pV2HOT2C.js";import{j as t,q as n,f as o,i as s,h as r}from"./index-B-BO0_80.js";const _={class:"date-pill"},l=t({__name:"DatePill",setup(c){return(i,e)=>(n(),o("span",_,[s(a,{name:"calendar",size:16}),e[0]||(e[0]=r(" May 12 – May 18, 2024 ",-1)),s(a,{name:"chevDown",size:14})]))}});export{l as _};

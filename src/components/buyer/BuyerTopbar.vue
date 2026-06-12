@@ -7,6 +7,8 @@ import { BuyerStoreKey, OpenBuyerCartKey } from '@/composables/buyerKeys'
 import { useAuth } from '@/composables/useAuth'
 import type { CurrencyCode } from '@/types'
 import AppIcon from '@/components/AppIcon.vue'
+import NotificationBell from '@/components/NotificationBell.vue'
+import ProfileMenu from '@/components/ProfileMenu.vue'
 
 defineEmits<{ menu: [] }>()
 
@@ -66,20 +68,9 @@ async function logout() {
       >{{ store.cartCount.value }}</span>
     </button>
 
-    <!-- Bell -->
-    <button class="icon-btn">
-      <AppIcon name="bell" />
-      <span class="dot">5</span>
-    </button>
+    <NotificationBell />
 
     <!-- Profile -->
-    <div class="profile-chip" @click="logout" title="Click to logout">
-      <img class="av" :src="userAvatar" :alt="userName" />
-      <div style="max-width:100px">
-        <div class="nm">{{ userName }}</div>
-        <div class="rl">Customer</div>
-      </div>
-      <AppIcon name="chevDown" :size="16" style="color:var(--muted)" />
-    </div>
+    <ProfileMenu role-label="Customer" />
   </header>
 </template>

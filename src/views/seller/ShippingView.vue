@@ -1,96 +1,127 @@
 <script setup lang="ts">
-import { ref, computed, inject } from 'vue'
+import { ref, computed, onMounted, inject } from 'vue'
 import { CurrencyKey } from '@/composables/useCurrency'
+import { ordersService } from '@/services/orders'
+import { apiErrorMessage } from '@/composables/useAsyncData'
+import { toast } from '@/composables/useToast'
+import PageHead from '@/components/PageHead.vue'
 import StatCard from '@/components/StatCard.vue'
-import AppTile from '@/components/AppTile.vue'
 import AppBadge from '@/components/AppBadge.vue'
 import AppIcon from '@/components/AppIcon.vue'
-import ToggleSwitch from '@/components/ToggleSwitch.vue'
-import PageHead from '@/components/PageHead.vue'
+import AppTile from '@/components/AppTile.vue'
 
 const currency = inject(CurrencyKey)!
 const fmt = computed(() => currency.fmt.value)
+const raw = ref<any[]>([])
+const loading = ref(false)
+const busy = ref<string | null>(null)
+const tab = ref('To dispatch')
+const tabs = ['To dispatch', 'In transit', 'Delivered', 'All']
 
-const shipments = [
-  { id:'KNT12344', item:'White Canvas Sneakers', icon:'bag',  tint:'blue',   customer:'Tunde Bakare',   city:'Lagos, NG',     courier:'KINTA Express', stage:'In transit',      eta:'May 22' },
-  { id:'KNT12343', item:'Leather Side Bag',      icon:'bag',  tint:'gold',   customer:'Zanele Dlamini', city:'Johannesburg',  courier:'KINTA Express', stage:'Picked up',       eta:'May 23' },
-  { id:'KNT12337', item:'White Canvas Sneakers', icon:'bag',  tint:'blue',   customer:'David Otieno',   city:'Nairobi, KE',   courier:'SpeedDash',     stage:'In transit',      eta:'May 21' },
-  { id:'KNT12340', item:"Men's Wrist Watch",     icon:'clock',tint:'violet', customer:'Kofi Mensah',    city:'Accra, GH',     courier:'KINTA Express', stage:'Awaiting pickup', eta:'May 24' },
-  { id:'KNT12336', item:'Classic Black T-Shirt', icon:'tag',  tint:'slate',  customer:'Ngozi Eze',      city:'Abuja, NG',     courier:'SpeedDash',     stage:'Awaiting pickup', eta:'May 25' },
-]
+const DISPATCH = ['PAID', 'PROCESSING', 'PACKED']
+const TRANSIT = ['SHIPPED']
+const DONE = ['DELIVERED', 'COMPLETED']
 
-const stageBadge: Record<string,string> = {
-  'In transit': 'Shipped', 'Picked up': 'Processing',
-  'Awaiting pickup': 'Pending', 'Delivered': 'Delivered',
+const orders = computed(() =>
+  raw.value
+    .filter((o) => o.status !== 'PENDING' && o.status !== 'CANCELLED' && o.status !== 'REFUNDED')
+    .map((o) => ({
+      id: o.id,
+      number: o.orderNumber,
+      customer: `${o.buyer?.firstName ?? ''} ${o.buyer?.lastName ?? ''}`.trim() || 'Customer',
+      status: o.status,
+      tracking: o.shipment?.trackingCode ? o.shipment.trackingCode.slice(-8).toUpperCase() : '—',
+      amount: Number(o.totalAmount),
+      created: new Date(o.createdAt).toLocaleDateString(),
+    })),
+)
+
+const list = computed(() => {
+  if (tab.value === 'All') return orders.value
+  if (tab.value === 'To dispatch') return orders.value.filter((o) => DISPATCH.includes(o.status))
+  if (tab.value === 'In transit') return orders.value.filter((o) => TRANSIT.includes(o.status))
+  return orders.value.filter((o) => DONE.includes(o.status))
+})
+
+const counts = computed(() => ({
+  dispatch: orders.value.filter((o) => DISPATCH.includes(o.status)).length,
+  transit: orders.value.filter((o) => TRANSIT.includes(o.status)).length,
+  delivered: orders.value.filter((o) => DONE.includes(o.status)).length,
+  total: orders.value.length,
+}))
+
+function nextAction(status: string): { label: string; to: string } | null {
+  if (status === 'PAID' || status === 'PROCESSING') return { label: 'Mark packed', to: 'PACKED' }
+  if (status === 'PACKED') return { label: 'Mark shipped', to: 'SHIPPED' }
+  return null
 }
 
-const zones = ref([
-  { z:'Within city (Accra)', fee:15,  days:'1–2 days',  on:true  },
-  { z:'Nationwide (Ghana)',  fee:30,  days:'2–4 days',  on:true  },
-  { z:'Pan-African',         fee:120, days:'5–9 days',  on:true  },
-  { z:'Local pickup',        fee:0,   days:'Same day',  on:false },
-])
+async function advance(o: any) {
+  const act = nextAction(o.status)
+  if (!act) return
+  busy.value = o.id
+  try {
+    await ordersService.updateStatus(o.id, act.to)
+    toast.success(`Order marked ${act.to.toLowerCase()}`)
+    await load()
+  } catch (e: any) { toast.error(apiErrorMessage(e)) }
+  finally { busy.value = null }
+}
+
+async function load() {
+  loading.value = true
+  try { raw.value = (await ordersService.merchantOrders()) || [] }
+  catch (e: any) { toast.error(apiErrorMessage(e)) }
+  finally { loading.value = false }
+}
+onMounted(load)
 </script>
 
 <template>
   <div class="view-anim">
-    <PageHead title="Shipping & Delivery" sub="Track active shipments and manage delivery zones">
-      <div class="center" style="gap:10px">
-        <button class="btn btn-ghost"><AppIcon name="settings" :size="16" /> Delivery settings</button>
-        <button class="btn btn-primary"><AppIcon name="truck" :size="16" /> Book pickup</button>
-      </div>
+    <PageHead title="Shipping & Delivery" sub="Fulfil orders and track deliveries">
+      <button class="btn btn-ghost" @click="load"><AppIcon name="refresh" :size="16" /> Refresh</button>
     </PageHead>
 
     <div class="grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:var(--gap)">
-      <StatCard icon="truck" tint="blue"  label="In transit"      value="18"       foot="active shipments" delta="—" :up="true" />
-      <StatCard icon="clock" tint="gold"  label="Awaiting pickup" value="6"        foot="ready to ship"   delta="—" :up="true" />
-      <StatCard icon="check" tint="green" label="Delivered (7d)"  value="142"      delta="12%"            :up="true" />
-      <StatCard icon="pkg"   tint="rose"  label="Avg. delivery"   value="2.4 days" delta="0.3d faster"    :up="true" />
+      <StatCard icon="box"   tint="gold"  label="Awaiting dispatch" :value="String(counts.dispatch)" delta="" :up="true" />
+      <StatCard icon="truck" tint="blue"  label="In transit"        :value="String(counts.transit)"  delta="" :up="true" />
+      <StatCard icon="check" tint="green" label="Delivered"         :value="String(counts.delivered)" delta="" :up="true" />
+      <StatCard icon="layers" tint="violet" label="Total shipments" :value="String(counts.total)"     delta="" :up="true" />
     </div>
 
-    <div class="grid" style="grid-template-columns:2fr 1fr;align-items:start">
-      <div class="card card-pad">
-        <div class="card-head">
-          <h3>Active shipments</h3>
-          <div class="search" style="min-width:200px"><AppIcon name="search" :size="17" /><input placeholder="Search shipments…" /></div>
-        </div>
-        <table class="tbl">
-          <thead>
-            <tr><th>Order</th><th>Destination</th><th>Courier</th><th>Status</th><th class="right">ETA</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="s in shipments" :key="s.id">
-              <td>
-                <div class="prod-cell">
-                  <AppTile :icon="s.icon" :tint="s.tint" :size="34" />
-                  <div>
-                    <div class="cell-strong">#{{ s.id }}</div>
-                    <div class="cell-mut">{{ s.customer }}</div>
-                  </div>
-                </div>
-              </td>
-              <td class="muted">{{ s.city }}</td>
-              <td>{{ s.courier }}</td>
-              <td><AppBadge :status="stageBadge[s.stage]" :text="s.stage" /></td>
-              <td class="right cell-strong">{{ s.eta }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+    <div class="seg" style="margin-bottom:16px">
+      <button v-for="t in tabs" :key="t" :class="tab === t ? 'on' : ''" @click="tab = t">{{ t }}</button>
+    </div>
 
-      <div class="card card-pad">
-        <div class="card-head"><h3>Delivery zones</h3></div>
-        <div v-for="z in zones" :key="z.z" class="insight">
-          <span class="ico" :style="{background:z.on?'#e3f5ea':'#eef2f7',color:z.on?'#15893f':'#475569'}">
-            <AppIcon name="globe" :size="19" />
-          </span>
-          <div style="flex:1">
-            <div class="t1">{{ z.z }}</div>
-            <div class="t2">{{ z.fee === 0 ? 'Free' : fmt(z.fee) }} · {{ z.days }}</div>
-          </div>
-          <ToggleSwitch v-model="z.on" />
-        </div>
-      </div>
+    <div v-if="loading" class="card card-pad" style="text-align:center;padding:48px">Loading…</div>
+
+    <div v-else-if="!list.length" class="card card-pad" style="display:grid;place-items:center;padding:56px;text-align:center">
+      <AppTile icon="truck" tint="slate" :size="52" :radius="15" />
+      <h3 style="margin-top:16px;font-size:18px">{{ tab === 'To dispatch' ? 'Nothing to dispatch' : 'No shipments here' }}</h3>
+      <p class="muted" style="max-width:340px;margin-top:8px;line-height:1.6">Paid orders appear here for fulfilment. Mark them packed, then shipped — a rider handles delivery.</p>
+    </div>
+
+    <div v-else class="card card-pad">
+      <table class="tbl">
+        <thead><tr><th>Order</th><th>Customer</th><th>Tracking</th><th>Status</th><th class="right">Amount</th><th class="right">Action</th></tr></thead>
+        <tbody>
+          <tr v-for="o in list" :key="o.id">
+            <td><div class="cell-strong">#{{ String(o.number).slice(-8) }}</div><div class="cell-mut">{{ o.created }}</div></td>
+            <td>{{ o.customer }}</td>
+            <td style="font-family:ui-monospace,monospace;font-size:12.5px">{{ o.tracking }}</td>
+            <td><AppBadge :status="o.status.toLowerCase()" /></td>
+            <td class="right cell-strong">{{ fmt(o.amount) }}</td>
+            <td class="right">
+              <button v-if="nextAction(o.status)" class="btn btn-primary btn-sm" :disabled="busy === o.id" @click="advance(o)">
+                {{ nextAction(o.status)!.label }}
+              </button>
+              <span v-else-if="TRANSIT.includes(o.status)" class="muted" style="font-size:12.5px">With rider</span>
+              <span v-else class="muted" style="font-size:12.5px">Delivered</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   </div>
 </template>

@@ -1,82 +1,97 @@
 <script setup lang="ts">
-import { ref, computed, inject } from 'vue'
+import { ref, computed, onMounted, inject } from 'vue'
 import { CurrencyKey } from '@/composables/useCurrency'
+import { subscriptionsService } from '@/services/subscriptions'
+import { walletService } from '@/services/wallet'
+import { useStore } from '@/composables/useStore'
+import { apiErrorMessage } from '@/composables/useAsyncData'
+import { toast } from '@/composables/useToast'
 import AppIcon from '@/components/AppIcon.vue'
 
+const { loadStore } = useStore()
+
 const currency = inject(CurrencyKey)!
-const fmt      = computed(() => currency.fmt.value)
-const yearly   = ref(false)
+const fmt = computed(() => currency.fmt.value)
+const yearly = ref(false)
 
-const currentPlan = 'Pro'
+const META: Record<string, { color: string; desc: string; popular?: boolean }> = {
+  FREE: { color: '#64748B', desc: 'Perfect for testing the waters' },
+  STARTER: { color: '#3B82F6', desc: 'Great for new entrepreneurs' },
+  PRO: { color: '#16A34A', desc: 'For serious sellers scaling up', popular: true },
+  ENTERPRISE: { color: '#F59E0B', desc: 'For high-volume businesses' },
+}
 
-const plans = [
-  {
-    name: 'Free',
-    price: 0,
-    desc: 'Perfect for testing the waters',
-    color: '#64748B',
-    bg: 'var(--surface)',
-    feats: [
-      { t: 'Up to 20 products' },
-      { t: '5% transaction fee' },
-      { t: 'WhatsApp catalog' },
-      { t: 'Community support' },
-      { t: 'Basic analytics', dim: true },
-      { t: 'AI tools', dim: true },
-    ],
-  },
-  {
-    name: 'Starter',
-    price: 49,
-    desc: 'Great for new entrepreneurs',
-    color: '#3B82F6',
-    bg: 'var(--surface)',
-    feats: [
-      { t: 'Up to 200 products' },
-      { t: '3.5% transaction fee' },
-      { t: 'AI product descriptions' },
-      { t: 'Basic analytics' },
-      { t: 'Email support' },
-      { t: 'Broadcast & automation', dim: true },
-    ],
-  },
-  {
-    name: 'Pro',
-    price: 149,
-    desc: 'For serious sellers scaling up',
-    color: '#16A34A',
-    bg: 'var(--surface)',
-    popular: true,
-    feats: [
-      { t: 'Unlimited products' },
-      { t: '2% transaction fee' },
-      { t: 'All AI tools' },
-      { t: 'Broadcasts & automation' },
-      { t: 'Priority support' },
-      { t: 'Sourcing access' },
-    ],
-  },
-  {
-    name: 'Enterprise',
-    price: 399,
-    desc: 'For high-volume businesses',
-    color: '#F59E0B',
-    bg: 'var(--surface)',
-    feats: [
-      { t: 'Everything in Pro' },
-      { t: '1% transaction fee' },
-      { t: 'Dedicated account manager' },
-      { t: 'Custom integrations' },
-      { t: 'Team accounts (5 seats)' },
-      { t: 'SLA & onboarding' },
-    ],
-  },
-]
+const rawPlans = ref<any[]>([])
+const currentPlanEnum = ref<string | null>(null)
+const subscribing = ref<string | null>(null)
+const storeId = ref<string | null>(null)
+const walletBalance = ref(0)
+const payMethod = ref<'paystack' | 'wallet'>('paystack')
 
-function displayPrice(p: typeof plans[0]) {
-  if (p.price === 0) return 'Free'
-  const mo = yearly.value ? Math.round(p.price * 0.8) : p.price
-  return fmt(mo, { decimals: 0 })
+const plans = computed(() =>
+  rawPlans.value.map((p) => ({
+    id: p.id,
+    enum: p.name,
+    name: p.displayName || p.name,
+    price: Number(p.price),
+    desc: META[p.name]?.desc || '',
+    color: META[p.name]?.color || '#64748B',
+    bg: 'var(--surface)',
+    popular: META[p.name]?.popular || false,
+    feats: (Array.isArray(p.features) ? p.features : []).map((t: string) => ({ t })),
+  })),
+)
+const currentPlan = computed(() => plans.value.find((p) => p.enum === currentPlanEnum.value)?.name || null)
+
+async function load() {
+  try {
+    rawPlans.value = (await subscriptionsService.plans()) || []
+  } catch (e: any) {
+    toast.error(apiErrorMessage(e))
+  }
+  const s = await loadStore()
+  storeId.value = s?.id || null
+  if (storeId.value) {
+    try {
+      const sub = await subscriptionsService.mySubscription(storeId.value)
+      currentPlanEnum.value = sub?.plan?.name || null
+    } catch {
+      currentPlanEnum.value = null
+    }
+  }
+  try {
+    const wallets = (await walletService.getMyWallets()) || []
+    const seller = wallets.find((w: any) => w.type === 'SELLER')
+    walletBalance.value = Number(seller?.balance || 0)
+  } catch { walletBalance.value = 0 }
+}
+onMounted(load)
+
+const pending = ref<any | null>(null)
+const canPayWallet = computed(() => pending.value && walletBalance.value >= pending.value.price)
+function askSwitch(p: any) {
+  if (!storeId.value) return toast.error('Create your store first (Products → Create store)')
+  payMethod.value = walletBalance.value >= p.price ? 'wallet' : 'paystack'
+  pending.value = p
+}
+
+async function confirmSwitch() {
+  const p = pending.value
+  if (!p || !storeId.value) return
+  if (p.price > 0 && payMethod.value === 'wallet' && walletBalance.value < p.price) {
+    return toast.error('Insufficient wallet balance — pay by card instead')
+  }
+  subscribing.value = p.enum
+  try {
+    await subscriptionsService.subscribe(storeId.value, p.id, p.price === 0 ? undefined : payMethod.value)
+    toast.success(p.price === 0 ? 'Switched to Free plan' : `Subscribed to ${p.name} (${payMethod.value === 'wallet' ? 'paid from wallet' : 'card'})`)
+    pending.value = null
+    await load()
+  } catch (e: any) {
+    toast.error(apiErrorMessage(e))
+  } finally {
+    subscribing.value = null
+  }
 }
 </script>
 
@@ -88,7 +103,8 @@ function displayPrice(p: typeof plans[0]) {
       <div class="sv-header-inner">
         <div class="sv-current-badge">
           <AppIcon name="crown" :size="14" style="color:#F59E0B" />
-          Currently on <strong>Pro plan</strong> — renews June 12, 2025
+          <template v-if="currentPlan">Currently on <strong>{{ currentPlan }} plan</strong></template>
+          <template v-else>Choose a plan to unlock more</template>
         </div>
         <h2 class="sv-title">Simple, transparent pricing</h2>
         <p class="sv-sub">Start free, upgrade as you grow. No hidden fees, cancel anytime.</p>
@@ -166,20 +182,18 @@ function displayPrice(p: typeof plans[0]) {
           <button
             v-else-if="p.popular"
             class="sv-btn sv-btn--primary"
+            :disabled="subscribing === p.enum"
+            @click="askSwitch(p)"
           >
-            Upgrade to {{ p.name }} →
-          </button>
-          <button
-            v-else-if="p.name === 'Enterprise'"
-            class="sv-btn sv-btn--dark"
-          >
-            Contact sales
+            {{ subscribing === p.enum ? 'Subscribing…' : `Upgrade to ${p.name} →` }}
           </button>
           <button
             v-else
             class="sv-btn sv-btn--ghost"
+            :disabled="subscribing === p.enum"
+            @click="askSwitch(p)"
           >
-            {{ p.price === 0 ? 'Downgrade to Free' : `Switch to ${p.name}` }}
+            {{ subscribing === p.enum ? 'Subscribing…' : p.price === 0 ? 'Switch to Free' : `Switch to ${p.name}` }}
           </button>
         </div>
 
@@ -203,7 +217,7 @@ function displayPrice(p: typeof plans[0]) {
       </div>
       <div class="sv-trust-item">
         <AppIcon name="users" :size="18" style="color:#3B82F6" />
-        <span>2,847+ sellers trust KINTA</span>
+        <span>Trusted by sellers across Africa</span>
       </div>
       <div class="sv-trust-item">
         <AppIcon name="check" :size="18" style="color:#8B5CF6" />
@@ -211,10 +225,49 @@ function displayPrice(p: typeof plans[0]) {
       </div>
     </div>
 
+    <!-- Confirm switch modal -->
+    <Teleport to="body">
+    <div v-if="pending" class="sv-overlay" @click.self="pending = null">
+      <div class="sv-modal">
+        <h3 style="margin:0 0 6px">{{ pending.price === 0 ? 'Switch to Free plan?' : `Subscribe to ${pending.name}?` }}</h3>
+        <p class="muted" style="margin:0 0 16px;font-size:13.5px;line-height:1.6">
+          <template v-if="pending.price === 0">You'll move to the Free plan and lose paid features at the end of your period.</template>
+          <template v-else>You'll be billed <strong>{{ fmt(pending.price) }}/month</strong> for the <strong>{{ pending.name }}</strong> plan. You can change or cancel anytime.</template>
+        </p>
+
+        <!-- payment method (paid plans only) -->
+        <div v-if="pending.price > 0" style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px">
+          <button class="pay-opt" :class="{ on: payMethod === 'paystack' }" @click="payMethod = 'paystack'">
+            <AppIcon name="receipt" :size="17" />
+            <div style="flex:1;text-align:left"><div class="cell-strong" style="font-size:13.5px">Pay by card</div><div class="cell-mut">Visa / Mastercard via Paystack</div></div>
+            <AppIcon v-if="payMethod === 'paystack'" name="check" :size="16" style="color:var(--accent)" />
+          </button>
+          <button class="pay-opt" :class="{ on: payMethod === 'wallet' }" :disabled="!canPayWallet" @click="canPayWallet && (payMethod = 'wallet')">
+            <AppIcon name="wallet" :size="17" />
+            <div style="flex:1;text-align:left"><div class="cell-strong" style="font-size:13.5px">Pay from wallet</div><div class="cell-mut">Balance: {{ fmt(walletBalance) }}{{ canPayWallet ? '' : ' · too low' }}</div></div>
+            <AppIcon v-if="payMethod === 'wallet'" name="check" :size="16" style="color:var(--accent)" />
+          </button>
+        </div>
+
+        <div class="center" style="gap:10px;justify-content:flex-end">
+          <button class="btn btn-ghost" @click="pending = null">Cancel</button>
+          <button class="btn btn-primary" :disabled="!!subscribing" @click="confirmSwitch">
+            {{ subscribing ? 'Processing…' : (pending.price === 0 ? 'Confirm' : `Pay ${fmt(pending.price)}`) }}
+          </button>
+        </div>
+      </div>
+    </div>
+    </Teleport>
+
   </div>
 </template>
 
 <style scoped>
+.sv-overlay { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: grid; place-items: center; z-index: 1000; padding: 20px; }
+.sv-modal { background: #fff; border-radius: 16px; padding: 24px; width: 100%; max-width: 420px; box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+.pay-opt { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); cursor: pointer; width: 100%; }
+.pay-opt.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.pay-opt:disabled { opacity: .5; cursor: not-allowed; }
 /* Header */
 .sv-header { text-align: center; margin-bottom: 40px; }
 .sv-header-inner { max-width: 580px; margin: 0 auto; }

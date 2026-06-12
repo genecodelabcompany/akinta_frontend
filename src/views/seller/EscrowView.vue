@@ -1,26 +1,52 @@
 <script setup lang="ts">
-import { computed, inject } from 'vue'
+import { ref, computed, inject, onMounted } from 'vue'
 import { CurrencyKey } from '@/composables/useCurrency'
-import { OpenOrderKey } from '@/composables/useLayout'
-import { escrowItems, orders } from '@/data'
+import { escrowService } from '@/services/escrow'
+import { apiErrorMessage } from '@/composables/useAsyncData'
+import { toast } from '@/composables/useToast'
 import StatCard from '@/components/StatCard.vue'
 import AppBadge from '@/components/AppBadge.vue'
 import AppIcon from '@/components/AppIcon.vue'
+import AppTile from '@/components/AppTile.vue'
 import DatePill from '@/components/DatePill.vue'
 import PageHead from '@/components/PageHead.vue'
-import type { Order } from '@/types'
 
 const currency = inject(CurrencyKey)!
 const fmt = computed(() => currency.fmt.value)
-const openOrder = inject(OpenOrderKey)!
 
-const held = escrowItems.filter(e => e.state === 'held')
-const heldTotal = held.reduce((s, e) => s + e.amount, 0)
+const raw = ref<any[]>([])
+const loading = ref(false)
+const search = ref('')
 
-function viewOrder(id: string) {
-  const o = orders.find(o => o.id === id)
-  if (o) openOrder(o as Order)
+function heldFor(iso: string) {
+  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000)
+  if (days <= 0) return 'today'
+  return `${days} day${days > 1 ? 's' : ''}`
 }
+
+const held = computed(() => raw.value.filter((e) => e.status === 'HELD'))
+const disputed = computed(() => raw.value.filter((e) => e.status === 'DISPUTED'))
+const heldTotal = computed(() => held.value.reduce((s, e) => s + Number(e.totalAmount), 0))
+const netTotal = computed(() => held.value.reduce((s, e) => s + Number(e.sellerNetAmount), 0))
+const disputedTotal = computed(() => disputed.value.reduce((s, e) => s + Number(e.totalAmount), 0))
+
+const list = computed(() => {
+  if (!search.value) return raw.value
+  const q = search.value.toLowerCase()
+  return raw.value.filter((e) => (e.orderId || '').toLowerCase().includes(q))
+})
+
+async function load() {
+  loading.value = true
+  try {
+    raw.value = (await escrowService.myEscrow()) || []
+  } catch (e: any) {
+    toast.error(apiErrorMessage(e))
+  } finally {
+    loading.value = false
+  }
+}
+onMounted(load)
 </script>
 
 <template>
@@ -30,98 +56,64 @@ function viewOrder(id: string) {
     </PageHead>
 
     <div class="grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:var(--gap)">
-      <StatCard icon="shield" tint="violet" label="Escrow held"      :value="fmt(heldTotal)" :foot="`${held.length} orders protected`" delta="—" :up="true" />
-      <StatCard icon="check"  tint="green"  label="Released (30d)"   :value="fmt(8940)"      delta="42 orders" :up="true" />
-      <StatCard icon="clock"  tint="gold"   label="Avg. release time" value="1.8 days"        foot="after delivery" delta="—" :up="true" />
-      <StatCard icon="x"      tint="rose"   label="Disputed"         :value="fmt(219)"       foot="1 open case" delta="5.6%" :up="false" />
+      <StatCard icon="shield" tint="violet" label="Escrow held" :value="fmt(heldTotal)" :foot="`${held.length} orders protected`" delta="—" :up="true" />
+      <StatCard icon="wallet" tint="green" label="Net to receive" :value="fmt(netTotal)" foot="after fees & commission" delta="—" :up="true" />
+      <StatCard icon="clock" tint="gold" label="Active holds" :value="String(held.length)" foot="awaiting delivery" delta="—" :up="true" />
+      <StatCard icon="x" tint="rose" label="Disputed" :value="fmt(disputedTotal)" :foot="`${disputed.length} open case(s)`" delta="—" :up="false" />
     </div>
 
-    <!-- Escrow info banner -->
     <div class="esc-info-banner">
       <AppIcon name="shield" :size="18" style="color:#1d4ed8;flex:0 0 18px" />
       <div>
         <strong>How KINTA Escrow works:</strong>
-        When a buyer places an order, funds are held securely. Upon delivery confirmation (or 48h after delivery), funds are automatically released to your balance.
+        When a buyer pays, funds are held securely. Upon delivery confirmation (or auto-release after the hold window), your net amount is released to your wallet automatically.
       </div>
     </div>
 
-    <!-- Escrow items -->
     <div class="card">
       <div class="esc-table-head">
         <div>
           <h3 style="font-size:16px;font-weight:700;margin:0">Funds in Escrow</h3>
-          <p style="font-size:12.5px;color:var(--muted);margin:3px 0 0">{{ escrowItems.filter(e => e.state === 'held').length }} orders actively held</p>
+          <p style="font-size:12.5px;color:var(--muted);margin:3px 0 0">{{ held.length }} orders actively held</p>
         </div>
         <div class="search" style="min-width:200px">
           <AppIcon name="search" :size="16" />
-          <input placeholder="Search orders…" />
+          <input v-model="search" placeholder="Search by order…" />
         </div>
       </div>
-      <table class="tbl">
+
+      <div v-if="loading" style="padding:40px;text-align:center;color:var(--muted)">Loading escrow…</div>
+      <div v-else-if="!list.length" style="padding:48px 24px;text-align:center">
+        <AppTile icon="shield" tint="slate" :size="44" style="margin:0 auto 14px" />
+        <p class="cell-mut" style="margin:0">No funds currently in escrow.</p>
+      </div>
+
+      <table v-else class="tbl">
         <thead>
-          <tr>
-            <th>Order</th>
-            <th>Customer</th>
-            <th>Product</th>
-            <th>Held for</th>
-            <th>Status</th>
-            <th class="right">Amount</th>
-            <th class="right">Action</th>
-          </tr>
+          <tr><th>Order</th><th>Held for</th><th>Status</th><th class="right">Gross</th><th class="right">Your net</th></tr>
         </thead>
         <tbody>
-          <tr v-for="e in escrowItems" :key="e.id">
-            <td>
-              <button
-                class="esc-order-link"
-                @click="viewOrder(e.id)"
-              >#{{ e.id }}</button>
-            </td>
-            <td>
-              <div class="cell-strong" style="font-size:13.5px">{{ e.customer }}</div>
-            </td>
-            <td class="cell-mut">{{ e.product }}</td>
-            <td>
-              <div class="esc-held-pill">
-                <AppIcon name="clock" :size="13" />
-                {{ e.held }}
-              </div>
-            </td>
-            <td><AppBadge :status="e.state" /></td>
-            <td class="right">
-              <span style="font-family:var(--font-head);font-size:14px;font-weight:800;color:var(--ink)">{{ fmt(e.amount) }}</span>
-            </td>
-            <td class="right">
-              <button v-if="e.state === 'disputed'" class="btn btn-ghost btn-sm">
-                <AppIcon name="eye" :size="13" /> View case
-              </button>
-              <button v-else-if="e.state === 'released'" class="btn btn-xs" style="background:var(--green-soft);color:var(--green-700);border:none" disabled>
-                Released
-              </button>
-              <button v-else class="btn btn-primary btn-sm">
-                <AppIcon name="check" :size="13" /> Release
-              </button>
-            </td>
+          <tr v-for="e in list" :key="e.id">
+            <td><span class="esc-order-link">#{{ (e.orderId || '').slice(-8) }}</span></td>
+            <td><div class="esc-held-pill"><AppIcon name="clock" :size="13" /> {{ heldFor(e.heldAt) }}</div></td>
+            <td><AppBadge :status="e.status === 'HELD' ? 'held' : 'disputed'" /></td>
+            <td class="right">{{ fmt(Number(e.totalAmount)) }}</td>
+            <td class="right"><span style="font-family:var(--font-head);font-size:14px;font-weight:800;color:var(--ink)">{{ fmt(Number(e.sellerNetAmount)) }}</span></td>
           </tr>
         </tbody>
       </table>
+
       <div class="esc-table-foot">
         <span class="cell-mut">Total held: <strong style="color:var(--ink)">{{ fmt(heldTotal) }}</strong></span>
-        <button class="btn btn-ghost btn-sm"><AppIcon name="download" :size="14" /> Export</button>
       </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-.esc-info-banner {
-  display: flex; align-items: flex-start; gap: 12px; background: #eff6ff;
-  border: 1px solid #bfdbfe; border-radius: var(--r); padding: 14px 18px;
-  margin-bottom: var(--gap); font-size: 13.5px; color: #1e3a5f; line-height: 1.5;
-}
+.esc-info-banner { display: flex; align-items: flex-start; gap: 12px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: var(--r); padding: 14px 18px; margin-bottom: var(--gap); font-size: 13.5px; color: #1e3a5f; line-height: 1.5; }
 .esc-table-head { display: flex; align-items: flex-start; justify-content: space-between; padding: var(--pad) var(--pad) 16px; gap: 16px; flex-wrap: wrap; }
-.esc-order-link { background: none; border: none; color: var(--accent); font-weight: 700; font-size: 13.5px; font-family: ui-monospace,'SF Mono',monospace; cursor: pointer; padding: 3px 8px; border-radius: 6px; transition: background var(--t-fast); }
-.esc-order-link:hover { background: var(--green-soft); }
+.esc-order-link { color: var(--accent); font-weight: 700; font-size: 13.5px; font-family: ui-monospace, 'SF Mono', monospace; }
 .esc-held-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--muted); background: var(--surface-3); padding: 3px 9px; border-radius: 20px; font-weight: 600; }
 .esc-table-foot { display: flex; align-items: center; justify-content: space-between; padding: 14px var(--pad); border-top: 1px solid var(--border-3); }
 </style>

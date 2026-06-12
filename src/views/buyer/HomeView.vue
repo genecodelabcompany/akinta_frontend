@@ -1,14 +1,71 @@
 <script setup lang="ts">
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { buyerCategories, buyerStores, buyerProducts, quickTiles } from '@/data/buyer'
+import { quickTiles } from '@/data/buyer'
 import { TINTS } from '@/data'
+import { productsService } from '@/services/products'
+import { storesService } from '@/services/stores'
+import type { BuyerProduct } from '@/data/buyer'
 import ProductCard from '@/components/buyer/ProductCard.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import AppTile from '@/components/AppTile.vue'
 
 const router = useRouter()
 
-const flashDeals = buyerProducts.slice(0, 4)
+const buyerCategories = ref<any[]>([])
+const buyerStores = ref<any[]>([])
+const CAT_ICONS = ['box', 'tag', 'gift', 'home', 'phone', 'cart', 'activity', 'heart', 'book', 'truck']
+
+const TINTLIST = ['green', 'blue', 'gold', 'violet', 'rose', 'teal', 'slate']
+function tintFor(id: string) { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return TINTLIST[h % TINTLIST.length] }
+
+function mapProduct(p: any): BuyerProduct {
+  const price = Number(p.basePrice)
+  const was = p.comparePrice ? Number(p.comparePrice) : undefined
+  const off = was && was > price ? Math.round((1 - price / was) * 100) : undefined
+  return {
+    id: p.id,
+    name: p.name,
+    store: p.store?.name || 'Store',
+    price,
+    was,
+    off,
+    icon: 'pkg',
+    tint: tintFor(p.id),
+    rating: Number(p.rating) || 0,
+    sold: String(p.totalSold || 0),
+  }
+}
+
+const products = ref<BuyerProduct[]>([])
+const flashDeals = computed(() => products.value.slice(0, 4))
+const trending = computed(() => products.value.slice(4))
+
+onMounted(async () => {
+  try {
+    const res = await productsService.list({ limit: 24 })
+    const items = Array.isArray(res) ? res : (res as any)?.items || []
+    products.value = items.map(mapProduct)
+  } catch {
+    products.value = []
+  }
+  try {
+    const cats = (await productsService.categories()) || []
+    buyerCategories.value = cats.map((c: any, i: number) => ({
+      name: c.name,
+      icon: c.icon || CAT_ICONS[i % CAT_ICONS.length],
+      tint: TINTLIST[i % TINTLIST.length],
+    }))
+  } catch { buyerCategories.value = [] }
+  try {
+    const stores = (await storesService.list()) || []
+    buyerStores.value = stores.map((s: any) => ({
+      name: s.name,
+      rating: Number(s.rating || 0),
+      tint: tintFor(s.id),
+    }))
+  } catch { buyerStores.value = [] }
+})
 </script>
 
 <template>
@@ -18,7 +75,7 @@ const flashDeals = buyerProducts.slice(0, 4)
       <div style="position:relative;z-index:1;max-width:540px">
         <div style="display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.25);padding:5px 13px;border-radius:30px;margin-bottom:16px;font-size:12.5px;font-weight:600;color:rgba(255,255,255,.9)">
           <span style="width:6px;height:6px;border-radius:50%;background:#4ade80;display:inline-block" />
-          2,847 sellers live now
+          {{ buyerStores.length }} {{ buyerStores.length === 1 ? 'store' : 'stores' }} live now
         </div>
         <h1 style="color:#fff;font-size:34px;line-height:1.15;font-weight:900;letter-spacing:-.025em;margin:0 0 14px">
           Everything you need,<br />from local to global.
@@ -96,7 +153,6 @@ const flashDeals = buyerProducts.slice(0, 4)
         </div>
         <div class="meta">
           <div class="n">{{ c.name }}</div>
-          <div class="c">{{ c.items.toLocaleString() }} items</div>
         </div>
       </button>
     </div>
@@ -125,28 +181,23 @@ const flashDeals = buyerProducts.slice(0, 4)
       </button>
     </div>
 
-    <!-- Flash Deals -->
-    <div class="between" style="margin-bottom:18px">
-      <div class="center gap12">
-        <h3 style="font-size:20px;font-weight:800;margin:0">Flash Deals</h3>
-        <span style="display:inline-flex;align-items:center;gap:6px;background:#fde8e8;color:#b91c1c;font-size:12px;font-weight:700;padding:4px 11px;border-radius:30px">
-          <span style="width:6px;height:6px;border-radius:50%;background:#ef4444;display:inline-block;animation:pulse 1.5s infinite" />
-          Ends in 2h 14m
-        </span>
-      </div>
-      <RouterLink to="/buyer/categories" class="link">See all deals →</RouterLink>
+    <!-- Featured products -->
+    <div v-if="flashDeals.length" class="between" style="margin-bottom:18px">
+      <h3 style="font-size:20px;font-weight:800;margin:0">Featured products</h3>
+      <RouterLink to="/buyer/categories" class="link">See all →</RouterLink>
     </div>
-    <div class="grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:var(--gap)">
+    <div v-if="flashDeals.length" class="grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:var(--gap)">
       <ProductCard v-for="p in flashDeals" :key="p.id" :product="p" />
     </div>
+    <div v-else class="card card-pad" style="text-align:center;color:var(--muted);margin-bottom:var(--gap)">No products available yet — check back soon.</div>
 
     <!-- Trending Products -->
-    <div class="between" style="margin-bottom:18px">
+    <div v-if="trending.length" class="between" style="margin-bottom:18px">
       <h3 style="font-size:20px;font-weight:800;margin:0">Trending Now</h3>
       <RouterLink to="/buyer/categories" class="link">View all →</RouterLink>
     </div>
-    <div class="grid" style="grid-template-columns:repeat(4,1fr);padding-bottom:8px">
-      <ProductCard v-for="p in buyerProducts.slice(4)" :key="p.id" :product="p" />
+    <div v-if="trending.length" class="grid" style="grid-template-columns:repeat(4,1fr);padding-bottom:8px">
+      <ProductCard v-for="p in trending" :key="p.id" :product="p" />
     </div>
   </div>
 </template>

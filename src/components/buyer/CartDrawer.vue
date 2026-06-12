@@ -1,21 +1,55 @@
 <script setup lang="ts">
-import { computed, inject } from 'vue'
+import { ref, computed, inject } from 'vue'
+import { useRouter } from 'vue-router'
 import { CurrencyKey } from '@/composables/useCurrency'
-import { BuyerStoreKey, OpenBuyerAddMoneyKey } from '@/composables/buyerKeys'
+import { BuyerStoreKey } from '@/composables/buyerKeys'
+import { ordersService } from '@/services/orders'
+import { apiErrorMessage } from '@/composables/useAsyncData'
+import { toast } from '@/composables/useToast'
 import AppIcon from '@/components/AppIcon.vue'
 import AppTile from '@/components/AppTile.vue'
 
 defineProps<{ open: boolean }>()
-defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: [] }>()
 
-const currency    = inject(CurrencyKey)!
-const fmt         = computed(() => currency.fmt.value)
-const store       = inject(BuyerStoreKey)!
-const openAddMoney = inject(OpenBuyerAddMoneyKey)!
+const router = useRouter()
+const currency = inject(CurrencyKey)!
+const fmt = computed(() => currency.fmt.value)
+const store = inject(BuyerStoreKey)!
 
 const escrowFee = computed(() => Math.round(store.cartTotal.value * 0.015))
-const shipping  = computed(() => store.cart.value.length ? 15 : 0)
-const total     = computed(() => store.cartTotal.value + escrowFee.value + shipping.value)
+const shipping = computed(() => (store.cart.value.length ? 15 : 0))
+const total = computed(() => store.cartTotal.value + escrowFee.value + shipping.value)
+
+const placing = ref(false)
+
+async function checkout(gateway: 'PAYSTACK' | 'WALLET') {
+  if (!store.cart.value.length) return
+  placing.value = true
+  try {
+    const items = store.cart.value.map((c) => ({ productId: c.product.id, qty: c.qty }))
+    const res = await ordersService.checkout(items, { gateway, currency: 'GHS' })
+    // Clear cart on successful order creation
+    store.cart.value.splice(0)
+    emit('close')
+
+    if (res?.payment?.authorizationUrl) {
+      // Redirect to Paystack hosted checkout
+      window.location.href = res.payment.authorizationUrl
+      return
+    }
+    if (gateway === 'WALLET') {
+      toast.success('Paid from wallet — order confirmed')
+    } else {
+      toast.success('Order placed')
+    }
+    router.push('/buyer/orders')
+  } catch (e: any) {
+    toast.error(apiErrorMessage(e))
+  } finally {
+    placing.value = false
+  }
+}
 </script>
 
 <template>
@@ -77,11 +111,11 @@ const total     = computed(() => store.cartTotal.value + escrowFee.value + shipp
           <span style="font-weight:700">Total</span>
           <span style="font-weight:800;font-family:var(--font-head);font-size:18px">{{ fmt(total) }}</span>
         </div>
-        <button class="btn btn-primary" style="width:100%;justify-content:center">
-          <AppIcon name="shield" /> Checkout securely
+        <button class="btn btn-primary" style="width:100%;justify-content:center" :disabled="placing" @click="checkout('PAYSTACK')">
+          <AppIcon name="shield" /> {{ placing ? 'Processing…' : 'Checkout securely' }}
         </button>
-        <button class="btn btn-ghost btn-sm" style="width:100%;justify-content:center;margin-top:8px" @click="openAddMoney()">
-          <AppIcon name="wallet" :size="14" /> Top up wallet first
+        <button class="btn btn-ghost btn-sm" style="width:100%;justify-content:center;margin-top:8px" :disabled="placing" @click="checkout('WALLET')">
+          <AppIcon name="wallet" :size="14" /> Pay with wallet
         </button>
       </div>
     </div>

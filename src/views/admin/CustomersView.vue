@@ -1,18 +1,36 @@
 <script setup lang="ts">
-import { ref, computed, inject } from 'vue'
+import { ref, computed, onMounted, inject } from 'vue'
 import { CurrencyKey } from '@/composables/useCurrency'
-import { customersList, TINTS } from '@/data'
+import { TINTS } from '@/data'
+import { adminService } from '@/services/admin'
+import { apiErrorMessage } from '@/composables/useAsyncData'
+import { toast } from '@/composables/useToast'
 import StatCard from '@/components/StatCard.vue'
 import AppIcon from '@/components/AppIcon.vue'
 
 const currency = inject(CurrencyKey)!
-const fmt      = computed(() => currency.fmt.value)
-const search   = ref('')
-const tierTint: Record<string,string> = { Gold:'gold', Silver:'slate', Bronze:'rose' }
+const fmt = computed(() => currency.fmt.value)
+const search = ref('')
+const raw = ref<any[]>([])
+const tierTint: Record<string, string> = { Gold: 'gold', Silver: 'slate', Bronze: 'rose' }
 
-const list = computed(() =>
-  search.value ? customersList.filter(c => c.name.toLowerCase().includes(search.value.toLowerCase())) : customersList
+const customers = computed(() =>
+  raw.value.map((c) => ({
+    name: `${c.user?.firstName ?? ''} ${c.user?.lastName ?? ''}`.trim() || c.user?.email || 'Customer',
+    tier: c.tier || 'Bronze',
+    orders: c.totalOrders || 0,
+    last: c.user?.createdAt ? new Date(c.user.createdAt).toLocaleDateString() : '—',
+    spent: Number(c.totalSpent || 0),
+  })),
 )
+const list = computed(() => (search.value ? customers.value.filter((c) => c.name.toLowerCase().includes(search.value.toLowerCase())) : customers.value))
+const totalSpent = computed(() => customers.value.reduce((s, c) => s + c.spent, 0))
+const avgLtv = computed(() => (customers.value.length ? totalSpent.value / customers.value.length : 0))
+
+onMounted(async () => {
+  try { raw.value = (await adminService.customers()) || [] }
+  catch (e: any) { toast.error(apiErrorMessage(e)) }
+})
 </script>
 
 <template>
@@ -23,10 +41,10 @@ const list = computed(() =>
     </div>
 
     <div class="grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:var(--gap)">
-      <StatCard icon="users"  tint="blue"   label="Total users"    value="284,000" delta="22%"  :up="true" />
-      <StatCard icon="star"   tint="gold"   label="Active 30d"     value="186,200" delta="18%"  :up="true" />
-      <StatCard icon="dollar" tint="green"  label="Avg. LTV"       :value="fmt(1240)" delta="8%" :up="true" />
-      <StatCard icon="gift"   tint="violet" label="Retention rate" value="74%"     delta="3.2%" :up="true" />
+      <StatCard icon="users"  tint="blue"   label="Total customers" :value="String(customers.length)" delta="" :up="true" />
+      <StatCard icon="dollar" tint="green"  label="Total spent"     :value="fmt(totalSpent, {decimals:0})" delta="" :up="true" />
+      <StatCard icon="star"   tint="gold"   label="Avg. LTV"        :value="fmt(avgLtv, {decimals:0})" delta="" :up="true" />
+      <StatCard icon="bag"    tint="violet" label="Orders"          :value="String(customers.reduce((s,c)=>s+c.orders,0))" delta="" :up="true" />
     </div>
 
     <div class="card card-pad">

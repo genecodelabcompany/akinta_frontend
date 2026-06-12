@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { ROUTE_META_LOGISTICS } from '@/data/logistics'
 import { useAuth } from '@/composables/useAuth'
 import AppIcon from '@/components/AppIcon.vue'
+import NotificationBell from '@/components/NotificationBell.vue'
+import ProfileMenu from '@/components/ProfileMenu.vue'
 
 defineEmits<{ menu: [] }>()
 
@@ -43,18 +45,8 @@ async function logout() {
       <button class="icon-btn" style="color:#22C55E"><AppIcon name="radio" :size="18" /></button>
     </div>
 
-    <button class="icon-btn">
-      <AppIcon name="bell" />
-      <span class="dot">3</span>
-    </button>
+    <NotificationBell />
 
-    <div class="profile-chip" @click="logout" title="Click to logout">
-      <img class="av" :src="userAvatar" :alt="userName" />
-      <div>
-        <div class="nm">{{ userName }}</div>
-        <div class="rl">Rider</div>
-      </div>
-      <AppIcon name="chevDown" :size="16" style="color:var(--muted)" />
-    </div>
+    <ProfileMenu role-label="Rider" />
   </header>
 </template>

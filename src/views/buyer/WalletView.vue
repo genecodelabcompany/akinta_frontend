@@ -1,37 +1,70 @@
 <script setup lang="ts">
-import { ref, computed, inject } from 'vue'
+import { ref, computed, inject, onMounted } from 'vue'
 import { CurrencyKey } from '@/composables/useCurrency'
 import { OpenBuyerAddMoneyKey } from '@/composables/buyerKeys'
-import { buyerWalletTxns } from '@/data/buyer'
+import { walletService } from '@/services/wallet'
+import { apiErrorMessage } from '@/composables/useAsyncData'
+import { toast } from '@/composables/useToast'
 import AppIcon from '@/components/AppIcon.vue'
 import AppTile from '@/components/AppTile.vue'
 
-const currency     = inject(CurrencyKey)!
-const fmt          = computed(() => currency.fmt.value)
+const currency = inject(CurrencyKey)!
+const fmt = computed(() => currency.fmt.value)
 const openAddMoney = inject(OpenBuyerAddMoneyKey)!
 
 const activeTab = ref('All')
-const tabs      = ['All', 'Credits', 'Debits']
+const tabs = ['All', 'Credits', 'Debits']
+const wallets = ref<any[]>([])
+const txns = ref<any[]>([])
 
+const customerWallet = computed(() => wallets.value.find((w) => w.type === 'CUSTOMER' && w.currency === 'GHS') || wallets.value.find((w) => w.type === 'CUSTOMER'))
+const referralWallet = computed(() => wallets.value.find((w) => w.type === 'REFERRAL' && w.currency === 'GHS'))
+const escrowWallet = computed(() => wallets.value.find((w) => w.type === 'ESCROW' && w.currency === 'GHS'))
+const balance = computed(() => Number(customerWallet.value?.balance || 0))
+const referral = computed(() => Number(referralWallet.value?.balance || 0))
+const escrow = computed(() => Number(escrowWallet.value?.balance || 0))
+
+const IN_TYPES = ['CREDIT', 'TOPUP', 'ESCROW_RELEASE', 'REFERRAL_REWARD', 'REFUND', 'COMMISSION']
+function humanize(t: string) { return t.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) }
+const mappedTxns = computed(() =>
+  txns.value.map((t) => ({
+    k: humanize(t.type),
+    r: t.reference?.slice(-10) || '—',
+    d: new Date(t.createdAt).toLocaleDateString(),
+    a: Number(t.amount),
+    dir: IN_TYPES.includes(t.type) ? 'in' : 'out',
+  })),
+)
 const filtered = computed(() => {
-  if (activeTab.value === 'Credits') return buyerWalletTxns.filter(t => t.dir === 'in')
-  if (activeTab.value === 'Debits')  return buyerWalletTxns.filter(t => t.dir === 'out')
-  return buyerWalletTxns
+  if (activeTab.value === 'Credits') return mappedTxns.value.filter((t) => t.dir === 'in')
+  if (activeTab.value === 'Debits') return mappedTxns.value.filter((t) => t.dir === 'out')
+  return mappedTxns.value
 })
 
-const kpis = [
-  { icon: 'wallet',  tint: 'teal',   label: 'Wallet Balance',  value: computed(() => fmt(320.5)), delta: 'available',   up: true  },
-  { icon: 'gift',    tint: 'violet', label: 'Cashback Earned', value: computed(() => fmt(48)),    delta: 'this month',  up: true  },
-  { icon: 'users',   tint: 'blue',   label: 'Referral Rewards',value: computed(() => fmt(120)),   delta: '6 invites',   up: true  },
-  { icon: 'shield',  tint: 'green',  label: 'In Escrow',       value: computed(() => fmt(340)),   delta: '1 order',     up: true  },
-]
+const kpis = computed(() => [
+  { icon: 'wallet', tint: 'teal', label: 'Wallet Balance', value: fmt.value(balance.value), delta: 'available' },
+  { icon: 'shield', tint: 'green', label: 'In Escrow', value: fmt.value(escrow.value), delta: 'held' },
+  { icon: 'users', tint: 'blue', label: 'Referral Rewards', value: fmt.value(referral.value), delta: 'earned' },
+  { icon: 'gift', tint: 'violet', label: 'Total', value: fmt.value(balance.value + referral.value), delta: 'spendable' },
+])
 
 const quickActions = [
-  { icon: 'plus',    label: 'Add Money',  action: () => openAddMoney() },
-  { icon: 'send',    label: 'Send',       action: () => {} },
-  { icon: 'receipt', label: 'Pay Bill',   action: () => {} },
-  { icon: 'download',label: 'Statement',  action: () => {} },
+  { icon: 'plus', label: 'Add Money', action: () => openAddMoney() },
+  { icon: 'download', label: 'Refresh', action: () => load() },
 ]
+
+async function load() {
+  try {
+    wallets.value = (await walletService.getMyWallets()) || []
+    if (customerWallet.value?.id) {
+      const res = await walletService.getTransactions(customerWallet.value.id, { limit: 50 })
+      txns.value = Array.isArray(res) ? res : (res as any)?.items || []
+    }
+  } catch (e: any) {
+    toast.error(apiErrorMessage(e))
+  }
+}
+onMounted(load)
 </script>
 
 <template>
@@ -47,21 +80,16 @@ const quickActions = [
         <div class="bw-card-top">
           <div>
             <div class="bw-lbl">KINTA Pay Balance</div>
-            <div class="bw-amount">{{ fmt(320.5) }}</div>
+            <div class="bw-amount">{{ fmt(balance) }}</div>
             <div class="bw-sub-amounts">
               <span class="bw-sub-item">
-                <span class="bw-sub-lbl">Cashback</span>
-                <span class="bw-sub-val">{{ fmt(48) }}</span>
-              </span>
-              <span class="bw-sub-sep" />
-              <span class="bw-sub-item">
                 <span class="bw-sub-lbl">Referral</span>
-                <span class="bw-sub-val">{{ fmt(120) }}</span>
+                <span class="bw-sub-val">{{ fmt(referral) }}</span>
               </span>
               <span class="bw-sub-sep" />
               <span class="bw-sub-item">
                 <span class="bw-sub-lbl">In escrow</span>
-                <span class="bw-sub-val">{{ fmt(340) }}</span>
+                <span class="bw-sub-val">{{ fmt(escrow) }}</span>
               </span>
             </div>
           </div>
@@ -91,7 +119,7 @@ const quickActions = [
           <AppTile :icon="k.icon" :tint="k.tint" :size="36" :radius="10" />
           <span class="bw-kpi-delta" :style="{ color: '#15803d', background: '#dcfce7' }">{{ k.delta }}</span>
         </div>
-        <div class="bw-kpi-val">{{ k.value.value }}</div>
+        <div class="bw-kpi-val">{{ k.value }}</div>
         <div class="bw-kpi-lbl">{{ k.label }}</div>
       </div>
     </div>

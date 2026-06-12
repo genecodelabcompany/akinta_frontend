@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { ref, computed, inject } from 'vue'
+import { ref, computed, onMounted, inject } from 'vue'
 import { CurrencyKey } from '@/composables/useCurrency'
-import { buyerOrders } from '@/data/buyer'
 import { TINTS } from '@/data'
+import { ordersService } from '@/services/orders'
+import { apiErrorMessage } from '@/composables/useAsyncData'
+import { toast } from '@/composables/useToast'
 import AppIcon from '@/components/AppIcon.vue'
 import AppTile from '@/components/AppTile.vue'
 import AppBadge from '@/components/AppBadge.vue'
@@ -10,23 +12,63 @@ import AppBadge from '@/components/AppBadge.vue'
 const currency = inject(CurrencyKey)!
 const fmt = computed(() => currency.fmt.value)
 
-const tab     = ref('Active')
+const tab = ref('Active')
 const searchQ = ref('')
+const raw = ref<any[]>([])
+const loading = ref(false)
 const trackSteps = [
-  { label: 'Placed',    icon: 'receipt' },
-  { label: 'Confirmed', icon: 'check'   },
-  { label: 'Picked up', icon: 'bag'     },
-  { label: 'In transit',icon: 'truck'   },
-  { label: 'Delivered', icon: 'home'    },
+  { label: 'Placed', icon: 'receipt' },
+  { label: 'Confirmed', icon: 'check' },
+  { label: 'Picked up', icon: 'bag' },
+  { label: 'In transit', icon: 'truck' },
+  { label: 'Delivered', icon: 'home' },
 ]
 
+const STAGE: Record<string, number> = { PENDING: 0, PAID: 1, PROCESSING: 1, PACKED: 2, SHIPPED: 3, DELIVERED: 5, COMPLETED: 5, CANCELLED: 0, REFUNDED: 0, DISPUTED: 1 }
+const BADGE: Record<string, string> = { PENDING: 'Pending', PAID: 'Processing', PROCESSING: 'Processing', PACKED: 'Processing', SHIPPED: 'Shipped', DELIVERED: 'Delivered', COMPLETED: 'Delivered', CANCELLED: 'Cancelled', REFUNDED: 'Cancelled', DISPUTED: 'Disputed' }
+const TINTLIST = ['green', 'blue', 'gold', 'violet', 'rose', 'teal']
+function tintFor(id: string) { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return TINTLIST[h % TINTLIST.length] }
+
+const mapped = computed(() =>
+  raw.value.map((o) => {
+    const first = o.items?.[0]
+    const extra = (o.items?.length || 0) - 1
+    return {
+      id: o.orderNumber || o.id,
+      item: first ? `${first.name}${extra > 0 ? ` +${extra}` : ''}` : 'Order',
+      store: o.store?.name || 'KINTA store',
+      date: new Date(o.createdAt).toLocaleDateString(),
+      tint: tintFor(o.id),
+      icon: 'pkg',
+      badge: BADGE[o.status] || 'Pending',
+      amount: Number(o.totalAmount),
+      stage: STAGE[o.status] ?? 0,
+      _status: o.status,
+    }
+  }),
+)
+
 const filtered = computed(() => {
-  let list = buyerOrders
-  if (searchQ.value) list = list.filter(o =>
-    o.item.toLowerCase().includes(searchQ.value.toLowerCase()) ||
-    o.id.toLowerCase().includes(searchQ.value.toLowerCase())
-  )
+  let list = mapped.value
+  if (tab.value === 'Active') list = list.filter((o) => !['DELIVERED', 'COMPLETED', 'CANCELLED', 'REFUNDED'].includes(o._status))
+  else if (tab.value === 'Completed') list = list.filter((o) => ['DELIVERED', 'COMPLETED'].includes(o._status))
+  else if (tab.value === 'Cancelled') list = list.filter((o) => ['CANCELLED', 'REFUNDED'].includes(o._status))
+  if (searchQ.value) {
+    const q = searchQ.value.toLowerCase()
+    list = list.filter((o) => o.item.toLowerCase().includes(q) || o.id.toLowerCase().includes(q))
+  }
   return list
+})
+
+onMounted(async () => {
+  loading.value = true
+  try {
+    raw.value = (await ordersService.myOrders()) || []
+  } catch (e: any) {
+    toast.error(apiErrorMessage(e))
+  } finally {
+    loading.value = false
+  }
 })
 </script>
 

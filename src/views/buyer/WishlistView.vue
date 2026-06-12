@@ -1,15 +1,32 @@
 <script setup lang="ts">
-import { computed, inject } from 'vue'
-import { buyerProducts } from '@/data/buyer'
+import { ref, computed, onMounted, inject } from 'vue'
+import type { BuyerProduct } from '@/data/buyer'
 import { BuyerStoreKey } from '@/composables/buyerKeys'
+import { productsService } from '@/services/products'
 import ProductCard from '@/components/buyer/ProductCard.vue'
 import AppTile from '@/components/AppTile.vue'
 import { useRouter } from 'vue-router'
 
-const store  = inject(BuyerStoreKey)!
+const store = inject(BuyerStoreKey)!
 const router = useRouter()
+const allProducts = ref<BuyerProduct[]>([])
 
-const items = computed(() => buyerProducts.filter(p => store.wishlist.value.includes(p.id)))
+const TINTLIST = ['green', 'blue', 'gold', 'violet', 'rose', 'teal', 'slate']
+function tintFor(id: string) { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return TINTLIST[h % TINTLIST.length] }
+
+const items = computed(() => allProducts.value.filter((p) => store.wishlist.value.includes(p.id)))
+
+onMounted(async () => {
+  try {
+    const res = await productsService.list({ limit: 60 })
+    const list = Array.isArray(res) ? res : (res as any)?.items || []
+    allProducts.value = list.map((p: any): BuyerProduct => {
+      const price = Number(p.basePrice)
+      const was = p.comparePrice ? Number(p.comparePrice) : undefined
+      return { id: p.id, name: p.name, store: p.store?.name || 'Store', price, was, off: was && was > price ? Math.round((1 - price / was) * 100) : undefined, icon: 'pkg', tint: tintFor(p.id), rating: Number(p.rating) || 0, sold: String(p.totalSold || 0) }
+    })
+  } catch { allProducts.value = [] }
+})
 </script>
 
 <template>

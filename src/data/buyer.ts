@@ -91,7 +91,7 @@ export const buyerNavItems: NavItem[] = [
   { id: 'categories', label: 'Categories', icon: 'grid',     path: '/buyer/categories' },
   { id: 'stores',     label: 'Stores',     icon: 'bag',      path: '/buyer/stores'     },
   { id: 'orders',     label: 'Orders',     icon: 'box',      path: '/buyer/orders'     },
-  { id: 'messages',   label: 'Messages',   icon: 'whatsapp', path: '/buyer/messages',  badge: '3' },
+  { id: 'messages',   label: 'Messages',   icon: 'whatsapp', path: '/buyer/messages' },
   { id: 'wishlist',   label: 'Wishlist',   icon: 'star',     path: '/buyer/wishlist'   },
   { id: 'wallet',     label: 'Wallet',     icon: 'wallet',   path: '/buyer/wallet'     },
   { id: 'addresses',  label: 'Addresses',  icon: 'globe',    path: '/buyer/addresses'  },

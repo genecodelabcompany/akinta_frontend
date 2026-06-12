@@ -1,12 +1,33 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { buyerStores } from '@/data/buyer'
 import { TINTS } from '@/data'
+import { storesService } from '@/services/stores'
 import AppIcon from '@/components/AppIcon.vue'
 
 const router = useRouter()
 const search = ref('')
+const raw = ref<any[]>([])
+
+const TINTLIST = ['green', 'blue', 'gold', 'violet', 'rose', 'teal', 'slate']
+function tintFor(id: string) { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return TINTLIST[h % TINTLIST.length] }
+
+const stores = computed(() =>
+  raw.value.map((s) => ({
+    name: s.name,
+    slug: s.slug,
+    cat: s.category?.name || 'General',
+    followers: s.followerCount || 0,
+    rating: Number(s.rating || 0),
+    verified: s.isVerified,
+    tint: tintFor(s.id),
+  })),
+)
+const filtered = computed(() => stores.value.filter((s) => !search.value || s.name.toLowerCase().includes(search.value.toLowerCase())))
+
+onMounted(async () => {
+  try { raw.value = (await storesService.list()) || [] } catch { raw.value = [] }
+})
 </script>
 
 <template>
@@ -21,10 +42,12 @@ const search = ref('')
       </div>
     </div>
 
+    <div v-if="!filtered.length" class="card card-pad" style="text-align:center;color:var(--muted);padding:40px">No stores found.</div>
+
     <div class="grid" style="grid-template-columns:repeat(3,1fr)">
       <div
-        v-for="s in buyerStores.filter(s => !search || s.name.toLowerCase().includes(search.toLowerCase()))"
-        :key="s.name"
+        v-for="s in filtered"
+        :key="s.slug"
         class="card card-pad"
         style="display:flex;align-items:center;gap:14px"
       >
