@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import api, { setTokens, clearTokens } from '@/services/api'
+import api, { setTokens, clearTokens, getAccessToken } from '@/services/api'
 
 export interface KintaSession {
   id: string
@@ -15,6 +15,7 @@ const ROLE_MAP: Record<string, string> = {
   SELLER: 'seller',
   LOGISTICS: 'rider',
   ADMIN: 'admin',
+  SUPER_ADMIN: 'admin',
 }
 
 const ROLE_MAP_REVERSE: Record<string, string> = {
@@ -32,12 +33,24 @@ function loadSession(): KintaSession | null {
     if (!raw) return null
     const s = JSON.parse(raw) as KintaSession
     if (s.expires < Date.now()) {
-      localStorage.removeItem(SESSION_KEY)
-      clearTokens()
+      clearAuthState()
+      return null
+    }
+    // Also check if there's no access token — session is stale
+    if (!getAccessToken()) {
+      clearAuthState()
       return null
     }
     return s
   } catch { return null }
+}
+
+export function clearAuthState() {
+  localStorage.removeItem(SESSION_KEY)
+  localStorage.removeItem('kinta_role')
+  clearTokens()
+  session.value = null
+  isAuthenticated.value = false
 }
 
 const session = ref<KintaSession | null>(loadSession())

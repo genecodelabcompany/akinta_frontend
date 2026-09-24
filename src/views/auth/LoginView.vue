@@ -40,6 +40,7 @@ async function handleLogin() {
     router.push(dashboardByRole[session.role] ?? '/buyer/home')
   } catch (err: any) {
     serverError.value =
+      err.response?.data?.error?.message ||
       err.response?.data?.message ||
       err.response?.data?.error ||
       'Invalid email or password. Please try again.'

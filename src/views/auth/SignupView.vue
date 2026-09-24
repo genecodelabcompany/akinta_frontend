@@ -163,6 +163,7 @@ async function handleSignup() {
     done.value = true
   } catch (err: any) {
     serverError.value =
+      err.response?.data?.error?.message ||
       err.response?.data?.message ||
       err.response?.data?.error ||
       'Registration failed. Please check your details and try again.'

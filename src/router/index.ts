@@ -1,6 +1,8 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { getAccessToken } from '@/services/api'
 
 const router = createRouter({
+
   history: createWebHistory(),
   routes: [
     {
@@ -33,6 +35,18 @@ const router = createRouter({
       component: () => import('@/views/auth/ForgotPasswordView.vue'),
       meta: { public: true },
     },
+    {
+      path: '/checkout/verify',
+      component: () => import('@/views/CheckoutVerifyView.vue'),
+      meta: { public: true },
+    },
+
+    /* ── Seller Onboarding (no layout wrapper needed) ─────── */
+    {
+      path: '/seller/onboarding',
+      component: () => import('@/views/seller/OnboardingView.vue'),
+      meta: { requiresAuth: true },
+    },
 
     /* ── Seller Dashboard ─────────────────────────────────── */
     {
@@ -45,6 +59,7 @@ const router = createRouter({
         { path: 'products',     component: () => import('@/views/seller/ProductsView.vue') },
         { path: 'orders',       component: () => import('@/views/seller/OrdersView.vue') },
         { path: 'customers',    component: () => import('@/views/seller/CustomersView.vue') },
+        { path: 'reviews',      component: () => import('@/views/seller/ReviewsView.vue') },
         { path: 'analytics',    component: () => import('@/views/seller/AnalyticsView.vue') },
         { path: 'whatsapp',     component: () => import('@/views/seller/WhatsAppView.vue') },
         { path: 'ai',           component: () => import('@/views/seller/AIToolsView.vue') },
@@ -53,9 +68,9 @@ const router = createRouter({
         { path: 'referrals',    component: () => import('@/views/seller/ReferralsView.vue') },
         { path: 'subscription', component: () => import('@/views/seller/SubscriptionView.vue') },
         { path: 'shipping',     component: () => import('@/views/seller/ShippingView.vue') },
-        { path: 'sourcing',     component: () => import('@/views/seller/ComingSoonView.vue'), props: { title: 'Sourcing from China', icon: 'globe' } },
-        { path: 'settings',     component: () => import('@/views/seller/ComingSoonView.vue'), props: { title: 'Store Settings', icon: 'settings' } },
-        { path: 'help',         component: () => import('@/views/seller/ComingSoonView.vue'), props: { title: 'Help & Support', icon: 'help' } },
+        { path: 'sourcing',     component: () => import('@/views/seller/SourcingView.vue') },
+        { path: 'settings',     component: () => import('@/views/shared/SettingsView.vue') },
+        { path: 'help',         component: () => import('@/views/shared/HelpView.vue') },
       ],
     },
 
@@ -74,16 +89,18 @@ const router = createRouter({
         { path: 'escrow',       component: () => import('@/views/admin/EscrowView.vue') },
         { path: 'disputes',     component: () => import('@/views/admin/DisputesView.vue') },
         { path: 'analytics',    component: () => import('@/views/admin/AnalyticsView.vue') },
-        { path: 'riders',       component: () => import('@/views/admin/AdminComingSoonView.vue'), props: { title: 'Riders / Partners',   icon: 'truck'     } },
-        { path: 'products',     component: () => import('@/views/admin/AdminComingSoonView.vue'), props: { title: 'Products',            icon: 'layers'    } },
-        { path: 'sourcing',     component: () => import('@/views/admin/AdminComingSoonView.vue'), props: { title: 'China Sourcing',       icon: 'globe'     } },
+        { path: 'riders',       component: () => import('@/views/admin/AdminRidersView.vue') },
+        { path: 'products',     component: () => import('@/views/admin/AdminProductsView.vue') },
+        { path: 'sourcing',     component: () => import('@/views/admin/SourcingView.vue') },
         { path: 'logistics',    component: () => import('@/views/admin/AdminLogisticsView.vue') },
-        { path: 'marketing',    component: () => import('@/views/admin/AdminComingSoonView.vue'), props: { title: 'Marketing',           icon: 'megaphone' } },
-        { path: 'subscriptions',component: () => import('@/views/admin/AdminComingSoonView.vue'), props: { title: 'Subscriptions',       icon: 'crown'     } },
-        { path: 'settings',     component: () => import('@/views/admin/AdminComingSoonView.vue'), props: { title: 'System Settings',     icon: 'settings'  } },
-        { path: 'support',      component: () => import('@/views/admin/AdminComingSoonView.vue'), props: { title: 'Support Tickets',     icon: 'receipt'   } },
-        { path: 'audit',        component: () => import('@/views/admin/AdminComingSoonView.vue'), props: { title: 'Audit Log',           icon: 'eye'       } },
-        { path: 'api',          component: () => import('@/views/admin/AdminComingSoonView.vue'), props: { title: 'API & Webhooks',      icon: 'server'    } },
+        { path: 'marketing',    component: () => import('@/views/admin/PromotionsView.vue') },
+        { path: 'subscriptions',component: () => import('@/views/admin/SubscriptionsView.vue') },
+
+        { path: 'settings',     component: () => import('@/views/shared/SettingsView.vue') },
+        { path: 'support',      component: () => import('@/views/admin/SupportView.vue') },
+        { path: 'audit',        component: () => import('@/views/admin/AuditLogView.vue') },
+
+        { path: 'api',          component: () => import('@/views/admin/ApiWebhooksView.vue') },
       ],
     },
 
@@ -99,8 +116,8 @@ const router = createRouter({
         { path: 'routes',    component: () => import('@/views/logistics/RoutesView.vue') },
         { path: 'earnings',  component: () => import('@/views/logistics/EarningsView.vue') },
         { path: 'team',      component: () => import('@/views/logistics/TeamView.vue') },
-        { path: 'support',   component: () => import('@/views/logistics/LogisticsComingSoonView.vue'), props: { title: 'Support & Help', icon: 'help' } },
-        { path: 'settings',  component: () => import('@/views/logistics/LogisticsComingSoonView.vue'), props: { title: 'Settings', icon: 'settings' } },
+        { path: 'support',   component: () => import('@/views/shared/HelpView.vue') },
+        { path: 'settings',  component: () => import('@/views/shared/SettingsView.vue') },
       ],
     },
 
@@ -114,13 +131,16 @@ const router = createRouter({
         { path: 'home',       component: () => import('@/views/buyer/HomeView.vue') },
         { path: 'categories', component: () => import('@/views/buyer/CategoriesView.vue') },
         { path: 'stores',     component: () => import('@/views/buyer/StoresView.vue') },
+        { path: 'store/:id', component: () => import('@/views/buyer/StoreDetailView.vue') },
+        { path: 'checkout',   component: () => import('@/views/buyer/CheckoutView.vue') },
         { path: 'orders',     component: () => import('@/views/buyer/OrdersView.vue') },
         { path: 'wallet',     component: () => import('@/views/buyer/WalletView.vue') },
+        { path: 'referrals',  component: () => import('@/views/buyer/ReferralsView.vue') },
         { path: 'wishlist',   component: () => import('@/views/buyer/WishlistView.vue') },
-        { path: 'messages',   component: () => import('@/views/buyer/BuyerComingSoonView.vue'), props: { title: 'Messages', icon: 'whatsapp' } },
-        { path: 'addresses',  component: () => import('@/views/buyer/BuyerComingSoonView.vue'), props: { title: 'Saved Addresses', icon: 'map' } },
-        { path: 'help',       component: () => import('@/views/buyer/BuyerComingSoonView.vue'), props: { title: 'Help & Support', icon: 'help' } },
-        { path: 'settings',   component: () => import('@/views/buyer/BuyerComingSoonView.vue'), props: { title: 'Settings', icon: 'settings' } },
+        { path: 'messages',   component: () => import('@/views/buyer/MessagesView.vue') },
+        { path: 'addresses',  component: () => import('@/views/buyer/AddressesView.vue') },
+        { path: 'help',       component: () => import('@/views/shared/HelpView.vue') },
+        { path: 'settings',   component: () => import('@/views/shared/SettingsView.vue') },
       ],
     },
   ],
@@ -132,9 +152,12 @@ function getSession() {
     const raw = localStorage.getItem('kinta_session')
     if (!raw) return null
     const s = JSON.parse(raw)
-    return s.expires > Date.now() ? s : null
+    // Session is only valid if both the client-side expiry AND access token exist
+    if (s.expires < Date.now() || !getAccessToken()) return null
+    return s
   } catch { return null }
 }
+
 
 const dashboards: Record<string,string> = {
   buyer:  '/buyer/home',
@@ -143,17 +166,39 @@ const dashboards: Record<string,string> = {
   admin:  '/admin/dashboard',
 }
 
+// Which roles may enter each URL segment
+const SEGMENT_ROLES: Record<string, string[]> = {
+  buyer:     ['buyer'],
+  seller:    ['seller'],
+  admin:     ['admin'],
+  logistics: ['rider'],
+}
+
 router.beforeEach((to, _from, next) => {
   const session = getSession()
   const auth    = !!session
 
   if (to.meta.requiresAuth && !auth) {
     next('/login')
-  } else if (to.path === '/login' && auth) {
-    next(dashboards[session.role] ?? '/buyer/home')
-  } else {
-    next()
+    return
   }
+
+  if (to.path === '/login' && auth) {
+    next(dashboards[session.role] ?? '/buyer/home')
+    return
+  }
+
+  // Role guard — kick users who navigate to the wrong dashboard section
+  if (auth) {
+    const segment = to.path.split('/')[1]
+    const allowed = SEGMENT_ROLES[segment]
+    if (allowed && !allowed.includes(session.role)) {
+      next(dashboards[session.role] ?? '/buyer/home')
+      return
+    }
+  }
+
+  next()
 })
 
 export default router

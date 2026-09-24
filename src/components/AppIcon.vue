@@ -6,11 +6,11 @@ import {
   MessageCircle, Sparkles, Globe, Truck, Settings,
   HelpCircle, Bell, Search, Calendar, Plus,
   ExternalLink, ChevronDown, ChevronRight, ChevronUp,
-  ArrowUp, ArrowDown, DollarSign, Send, FileText,
+  ArrowUp, ArrowDown, ArrowLeft, DollarSign, Send, FileText,
   Clock, Bot, Pencil, Trash2, Upload, Star,
   Filter, Download, Eye, Check, X, Menu, Gift,
   Flame, Crown, Megaphone, Server, Tag, Layers,
-  Heart, Map, Receipt, Zap, BarChart3,
+  Heart, Map, Receipt, Zap, BarChart3, Image, Smile, Mail, Copy, RefreshCw, AlertTriangle,
 } from 'lucide-vue-next'
 
 const iconMap: Record<string, Component> = {
@@ -41,6 +41,10 @@ const iconMap: Record<string, Component> = {
   down: ChevronDown,
   arrowUp: ArrowUp,
   arrowDown: ArrowDown,
+  'arrow-left': ArrowLeft,
+  image: Image,
+  smile: Smile,
+  mail: Mail,
   dollar: DollarSign,
   send: Send,
   receipt: Receipt,
@@ -68,6 +72,9 @@ const iconMap: Record<string, Component> = {
   map: Map,
   zap: Zap,
   chartBar3: BarChart3,
+  copy: Copy,
+  refresh: RefreshCw,
+  alert: AlertTriangle,
 }
 
 const props = defineProps<{

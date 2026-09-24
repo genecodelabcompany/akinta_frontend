@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { buyerCategories, buyerStores, buyerProducts } from '@/data/buyer'
 import { TINTS } from '@/data'
 import { useAuth } from '@/composables/useAuth'
+import { publicService, type MappedProduct, type MappedCategory, type MappedStore } from '@/services/public'
 import AppIcon from '@/components/AppIcon.vue'
 import KintaLogo from '@/components/KintaLogo.vue'
 import AppTile from '@/components/AppTile.vue'
@@ -11,20 +12,69 @@ import AppTile from '@/components/AppTile.vue'
 const router = useRouter()
 const { isAuthenticated, session } = useAuth()
 
-const showAnn  = ref(true)
-const showCart = ref(false)
-const searchQ  = ref('')
+const showAnn     = ref(true)
+const showCart    = ref(false)
+const searchQ     = ref('')
+const searching   = ref(false)
+const searchMode  = ref(false)
+
+// ─── Live data (starts from static fallbacks, replaced by API on mount) ───────
+const products   = ref<MappedProduct[]>(buyerProducts as unknown as MappedProduct[])
+const categories = ref<MappedCategory[]>(buyerCategories)
+const stores     = ref<MappedStore[]>(buyerStores)
+
+onMounted(async () => {
+  const [p, c, s] = await Promise.allSettled([
+    publicService.getProducts({ limit: 12 }),
+    publicService.getCategories(),
+    publicService.getStores(8),
+  ])
+  if (p.status === 'fulfilled' && p.value.length) products.value   = p.value
+  if (c.status === 'fulfilled' && c.value.length) categories.value = c.value
+  if (s.status === 'fulfilled' && s.value.length) stores.value     = s.value
+})
+
+async function doSearch() {
+  const q = searchQ.value.trim()
+  if (!q) { clearSearch(); return }
+  searching.value = true
+  searchMode.value = true
+  try {
+    const results = await publicService.getProducts({ search: q, limit: 24 })
+    products.value = results
+  } finally {
+    searching.value = false
+  }
+}
+
+async function clearSearch() {
+  searchQ.value = ''
+  searchMode.value = false
+  searching.value = true
+  try {
+    const results = await publicService.getProducts({ limit: 12 })
+    if (results.length) products.value = results
+    else products.value = buyerProducts as unknown as MappedProduct[]
+  } finally {
+    searching.value = false
+  }
+}
 
 const guestCart = ref<{ id: string; name: string; price: number; qty: number }[]>([])
 const cartCount = computed(() => guestCart.value.reduce((s, c) => s + c.qty, 0))
 
 const quickTiles = [
-  { name: 'Top Categories', icon: 'grid',  tint: 'green',  sub: 'All departments' },
-  { name: 'KINTA Mall',     icon: 'bag',   tint: 'gold',   sub: 'Official stores'  },
-  { name: 'Hot Deals',      icon: 'flame', tint: 'rose',   sub: 'Limited offers'   },
-  { name: 'Import Goods',   icon: 'globe', tint: 'blue',   sub: 'Buy from China'   },
-  { name: 'Gift Cards',     icon: 'gift',  tint: 'violet', sub: 'For everyone'     },
+  { name: 'Top Categories', icon: 'grid',  tint: 'green',  sub: 'All departments', route: '/buyer/categories' },
+  { name: 'KINTA Mall',     icon: 'bag',   tint: 'gold',   sub: 'Official stores',  route: '/buyer/stores'    },
+  { name: 'Hot Deals',      icon: 'flame', tint: 'rose',   sub: 'Limited offers',   route: '/buyer/home'      },
+  { name: 'Import Goods',   icon: 'globe', tint: 'blue',   sub: 'Buy from China',   route: '/seller/sourcing' },
+  { name: 'Gift Cards',     icon: 'gift',  tint: 'violet', sub: 'For everyone',     route: '/buyer/wishlist'  },
 ]
+
+function goTile(tile: typeof quickTiles[0]) {
+  if (isAuthenticated.value) router.push(tile.route)
+  else goAuth('/login')
+}
 
 const platformStats = [
   { num: '2,847+', label: 'Active Sellers', icon: 'users'   },
@@ -81,7 +131,7 @@ const roleCards = [
   },
 ]
 
-function addToGuestCart(p: typeof buyerProducts[0]) {
+function addToGuestCart(p: MappedProduct) {
   if (isAuthenticated.value) { router.push('/buyer/home'); return }
   const existing = guestCart.value.find(c => c.id === p.id)
   if (existing) existing.qty++
@@ -104,13 +154,6 @@ function userDashboard(): string {
   return '/buyer/home'
 }
 
-const filteredProducts = computed(() => {
-  if (!searchQ.value.trim()) return buyerProducts
-  return buyerProducts.filter(p =>
-    p.name.toLowerCase().includes(searchQ.value.toLowerCase()) ||
-    p.store.toLowerCase().includes(searchQ.value.toLowerCase())
-  )
-})
 </script>
 
 <template>
@@ -144,14 +187,25 @@ const filteredProducts = computed(() => {
             v-model="searchQ"
             placeholder="Search products, stores, brands…"
             autocomplete="off"
+            @keyup.enter="doSearch"
           />
           <button
             v-if="searchQ"
             class="lp-search-clear"
-            @click="searchQ = ''"
+            @click="clearSearch"
             aria-label="Clear search"
           >
             <AppIcon name="x" :size="14" />
+          </button>
+          <button
+            class="lp-search-send"
+            :class="{ loading: searching }"
+            :disabled="searching"
+            @click="doSearch"
+            aria-label="Search"
+          >
+            <AppIcon v-if="!searching" name="send" :size="14" />
+            <span v-else class="lp-spin" />
           </button>
         </div>
 
@@ -320,7 +374,7 @@ const filteredProducts = computed(() => {
           v-for="t in quickTiles"
           :key="t.name"
           class="qtile"
-          @click="t.name === 'Top Categories' ? (isAuthenticated ? router.push('/buyer/categories') : goAuth('/login')) : null"
+          @click="goTile(t)"
         >
           <div class="qi" :style="{ background: TINTS[t.tint][0], color: TINTS[t.tint][1] }">
             <AppIcon :name="t.icon" :size="22" />
@@ -365,7 +419,7 @@ const filteredProducts = computed(() => {
         </div>
         <div class="grid lp-cat-grid" style="margin-bottom:var(--gap)">
           <button
-            v-for="c in buyerCategories.slice(0, 8)"
+            v-for="c in categories.slice(0, 8)"
             :key="c.name"
             class="cat-card"
             style="border:none;padding:0;text-align:left;width:100%"
@@ -394,7 +448,7 @@ const filteredProducts = computed(() => {
         </div>
         <div class="lp-stores-row">
           <button
-            v-for="s in buyerStores"
+            v-for="s in stores"
             :key="s.name"
             class="store-chip"
             style="border:none;background:none"
@@ -412,21 +466,29 @@ const filteredProducts = computed(() => {
         </div>
       </div>
 
-      <!-- Flash Deals -->
+      <!-- Flash Deals / Search Results -->
       <div class="lp-section-inline">
         <div class="between" style="margin-bottom:18px">
           <div class="center gap12">
-            <h3 style="font-size:20px;font-weight:800;margin:0">Flash Deals</h3>
-            <span class="lp-flash-badge">
+            <h3 style="font-size:20px;font-weight:800;margin:0">
+              {{ searchMode ? `Results for "${searchQ}"` : 'Flash Deals' }}
+            </h3>
+            <span v-if="!searchMode" class="lp-flash-badge">
               <span class="lp-flash-dot" />
               Ends in 2h 14m
             </span>
+            <span v-if="searching" class="lp-flash-badge" style="background:#eff6ff;color:#1d4ed8">
+              Searching…
+            </span>
           </div>
-          <a class="link" style="cursor:pointer" @click="isAuthenticated ? router.push('/buyer/home') : goAuth('/login')">See all deals →</a>
+          <a v-if="!searchMode" class="link" style="cursor:pointer" @click="isAuthenticated ? router.push('/buyer/home') : goAuth('/login')">See all deals →</a>
+        </div>
+        <div v-if="products.length === 0 && !searching" style="text-align:center;padding:48px;color:var(--muted)">
+          No products found for "{{ searchQ }}"
         </div>
         <div class="grid lp-prod-grid" style="margin-bottom:var(--gap)">
           <div
-            v-for="p in (searchQ ? filteredProducts : buyerProducts.slice(0, 4))"
+            v-for="p in (searchMode ? products : products.slice(0, 4))"
             :key="p.id"
             class="mp-card"
             @click="addToGuestCart(p)"
@@ -459,7 +521,7 @@ const filteredProducts = computed(() => {
       </div>
 
       <!-- Trending Now -->
-      <template v-if="!searchQ">
+      <template v-if="!searchMode">
         <div class="lp-section-inline">
           <div class="between" style="margin-bottom:18px">
             <h3 style="font-size:20px;font-weight:800;margin:0">Trending Now</h3>
@@ -467,7 +529,7 @@ const filteredProducts = computed(() => {
           </div>
           <div class="grid lp-prod-grid" style="margin-bottom:var(--gap)">
             <div
-              v-for="p in buyerProducts.slice(4)"
+              v-for="p in products.slice(4)"
               :key="p.id"
               class="mp-card"
               @click="addToGuestCart(p)"
@@ -666,6 +728,21 @@ const filteredProducts = computed(() => {
 .lp-search input::placeholder { color: var(--muted-2); }
 .lp-search-clear { border: none; background: none; cursor: pointer; color: var(--muted); padding: 4px; display: grid; place-items: center; border-radius: 6px; }
 .lp-search-clear:hover { color: var(--ink); }
+.lp-search-send {
+  display: grid; place-items: center; border: none; cursor: pointer;
+  background: var(--accent); color: #fff; border-radius: 8px;
+  width: 28px; height: 28px; flex: 0 0 28px;
+  transition: background var(--t-fast), opacity var(--t-fast);
+}
+.lp-search-send:hover { background: var(--green-700); }
+.lp-search-send:disabled { opacity: .6; cursor: default; }
+.lp-spin {
+  width: 13px; height: 13px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,.35);
+  border-top-color: #fff;
+  animation: spin .6s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
 .lp-nav-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .lp-cart-btn { position: relative; }
 .lp-cart-badge {

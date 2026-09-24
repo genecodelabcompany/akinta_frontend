@@ -4,6 +4,7 @@ import { CurrencyKey } from '@/composables/useCurrency'
 import { routes } from '@/data/logistics'
 import AppIcon from '@/components/AppIcon.vue'
 import AppBadge from '@/components/AppBadge.vue'
+import KintaMap, { type MapMarker } from '@/components/KintaMap.vue'
 
 const currency = inject(CurrencyKey)!
 const fmt      = computed(() => currency.fmt.value)
@@ -25,6 +26,26 @@ function etaColor(r: typeof routes[0]) {
   if (r.status === 'active' && pct(r) < 50) return 'var(--warning)'
   if (r.status === 'active') return 'var(--accent)'
   return 'var(--muted)'
+}
+
+function routeMarkers(r: typeof routes[0]): MapMarker[] {
+  const markers: MapMarker[] = [
+    { lng: r.startCoords[0], lat: r.startCoords[1], color: '#16a34a', popup: `<b>Start</b><br>${r.id}` },
+    { lng: r.endCoords[0],   lat: r.endCoords[1],   color: '#ef4444', popup: `<b>End</b><br>${r.id}` },
+  ]
+  r.waypoints?.forEach((wp, i) => {
+    markers.push({ lng: wp[0], lat: wp[1], color: '#3b82f6', popup: `Stop ${i + 1}` })
+  })
+  return markers
+}
+
+function routeCenter(r: typeof routes[0]): [number, number] {
+  const lngs = [r.startCoords[0], r.endCoords[0], ...(r.waypoints ?? []).map(w => w[0])]
+  const lats = [r.startCoords[1], r.endCoords[1], ...(r.waypoints ?? []).map(w => w[1])]
+  return [
+    lngs.reduce((a, b) => a + b, 0) / lngs.length,
+    lats.reduce((a, b) => a + b, 0) / lats.length,
+  ]
 }
 </script>
 
@@ -148,30 +169,19 @@ function etaColor(r: typeof routes[0]) {
           </div>
         </div>
 
-        <!-- Map placeholder -->
+        <!-- Live map -->
         <div class="rv-map">
-          <div class="rv-map-inner">
-            <!-- Simulated route dots on a grid -->
-            <div class="rv-map-grid" aria-hidden="true">
-              <div class="rv-map-line rv-ml-h" />
-              <div class="rv-map-line rv-ml-v" />
-              <div class="rv-map-line rv-ml-d" />
-            </div>
-            <div class="rv-map-from">
-              <div class="rv-map-pin rv-pin-green" />
-              <span>Start</span>
-            </div>
-            <div class="rv-map-rider" :class="r.status === 'active' ? 'animate' : ''">
-              <AppIcon name="truck" :size="18" style="color:var(--navy)" />
-            </div>
-            <div class="rv-map-to">
-              <div class="rv-map-pin rv-pin-red" />
-              <span>End</span>
-            </div>
-            <div class="rv-map-label">
-              <AppIcon name="map" :size="22" style="color:var(--muted-2);opacity:.3" />
-              <span>{{ r.distance }} · {{ r.eta }}</span>
-            </div>
+          <KintaMap
+            :markers="routeMarkers(r)"
+            :center="routeCenter(r)"
+            :zoom="11"
+            height="180px"
+            style="border-radius:var(--r)"
+          />
+          <div class="rv-map-legend">
+            <span class="rv-legend-dot" style="background:#16a34a" /> Start
+            <span class="rv-legend-dot" style="background:#3b82f6;margin-left:10px" /> Stop
+            <span class="rv-legend-dot" style="background:#ef4444;margin-left:10px" /> End
           </div>
         </div>
 
@@ -262,28 +272,20 @@ function etaColor(r: typeof routes[0]) {
 .rv-orders-list { display: flex; gap: 6px; flex-wrap: wrap; }
 .rv-order-chip  { display: inline-flex; align-items: center; gap: 4px; background: var(--surface-3); border: 1px solid var(--border); color: var(--ink-2); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 20px; }
 
-/* Map placeholder */
+/* Map */
 .rv-map {
   margin: 0 24px 16px; border: 1px solid var(--border); border-radius: var(--r);
-  height: 180px; overflow: hidden; background: #f8fafc; position: relative;
+  overflow: hidden; position: relative;
 }
-.rv-map-inner { width: 100%; height: 100%; position: relative; display: flex; align-items: center; justify-content: center; }
-.rv-map-grid  { position: absolute; inset: 0; opacity: .15; pointer-events: none; }
-.rv-map-line  { position: absolute; background: #94a3b8; }
-.rv-ml-h { height: 1px; width: 100%; top: 50%; }
-.rv-ml-v { width: 1px; height: 100%; left: 50%; }
-.rv-ml-d { width: 140%; height: 1px; top: 30%; left: -20%; transform: rotate(25deg); }
-
-.rv-map-label { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); background: rgba(255,255,255,.85); padding: 5px 12px; border-radius: 20px; backdrop-filter: blur(4px); }
-.rv-map-from  { position: absolute; left: 24px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); font-weight: 600; }
-.rv-map-to    { position: absolute; right: 24px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); font-weight: 600; }
-.rv-map-rider { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(255,255,255,.95); width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; box-shadow: 0 4px 12px rgba(0,0,0,.15); }
-.rv-map-rider.animate { animation: riderFloat 2s ease-in-out infinite; }
-@keyframes riderFloat { 0%,100%{transform:translate(-50%,-50%)}50%{transform:translate(-40%,-50%)} }
-
-.rv-map-pin   { width: 12px; height: 12px; border-radius: 50%; }
-.rv-pin-green { background: var(--accent); box-shadow: 0 2px 6px rgba(22,163,74,.4); }
-.rv-pin-red   { background: var(--danger); box-shadow: 0 2px 6px rgba(239,68,68,.4); }
+.rv-map-legend {
+  position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 5px;
+  font-size: 12px; font-weight: 600; color: var(--ink);
+  background: rgba(255,255,255,.92); padding: 5px 14px; border-radius: 20px;
+  backdrop-filter: blur(6px); white-space: nowrap; pointer-events: none;
+  box-shadow: 0 2px 8px rgba(0,0,0,.1);
+}
+.rv-legend-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: 0 0 9px; }
 
 /* Footer */
 .rv-card-footer { display: flex; align-items: center; justify-content: space-between; padding: 14px 24px; border-top: 1px solid var(--border-3); flex-wrap: wrap; gap: 10px; }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject } from 'vue'
+import { useRouter } from 'vue-router'
 import type { Order } from '@/types'
 import { CurrencyKey } from '@/composables/useCurrency'
 import { adminSellers } from '@/data/admin'
@@ -9,15 +10,27 @@ import AppBadge from '@/components/AppBadge.vue'
 
 const props = defineProps<{ order: Order | null }>()
 const emit  = defineEmits<{ close: [] }>()
+const router = useRouter()
 
 const currency = inject(CurrencyKey)!
 const fmt      = computed(() => currency.fmt.value)
 const open     = computed(() => !!props.order)
 
 const steps = ['Order placed','Seller confirmed','Picked up','In transit','Delivered']
-const stageBy: Record<string, number> = { Pending:1, Processing:2, Shipped:4, Delivered:5, Cancelled:1 }
-const stage    = computed(() => props.order ? (stageBy[props.order.delivery] ?? 1) : 0)
+const stageBy: Record<string, string> = { Pending:'1', Processing:'2', Shipped:'4', Delivered:'5', Cancelled:'1' }
+const stage    = computed(() => props.order ? Number(stageBy[props.order.delivery] ?? 1) : 0)
+
+function goEscrow() {
+  emit('close')
+  router.push('/admin/escrow')
+}
+
+function goAudit() {
+  emit('close')
+  router.push('/admin/audit')
+}
 </script>
+
 
 <template>
   <Teleport to="body">
@@ -81,13 +94,14 @@ const stage    = computed(() => props.order ? (stageBy[props.order.delivery] ?? 
 
           <!-- Admin actions -->
           <div class="center" style="gap:10px">
-            <button class="btn btn-primary" style="flex:1;justify-content:center">
+            <button class="btn btn-primary" style="flex:1;justify-content:center" @click="goEscrow">
               <AppIcon name="shield" /> Manage escrow
             </button>
-            <button class="btn btn-ghost">
+            <button class="btn btn-ghost" @click="goAudit">
               <AppIcon name="receipt" /> Audit log
             </button>
           </div>
+
 
           <!-- Escrow note -->
           <div style="margin-top:14px;padding:12px 14px;background:var(--violet-soft);border-radius:var(--r-sm);font-size:13px;color:#6d28d9">

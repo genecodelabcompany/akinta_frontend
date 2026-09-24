@@ -23,6 +23,17 @@ export function clearTokens(): void {
   localStorage.removeItem(REFRESH_TOKEN_KEY)
 }
 
+// Lazy import to avoid circular dependency
+let _clearAuthState: (() => void) | null = null
+async function getClearAuthState() {
+  if (!_clearAuthState) {
+    const mod = await import('@/composables/useAuth')
+    _clearAuthState = mod.clearAuthState
+  }
+  return _clearAuthState
+}
+
+
 const api = axios.create({
   baseURL: BASE_URL,
   timeout: 20000,
@@ -48,11 +59,16 @@ api.interceptors.response.use(
   async (error) => {
     const original = error.config as AxiosRequestConfig & { _retry?: boolean }
 
-    if (error.response?.status === 401 && !original._retry) {
+    // Skip 401 handling for auth endpoints (login, register, forgot-password)
+    // These endpoints legitimately return 401 and the calling code handles the error.
+    const authEndpoints = ['/auth/login', '/auth/register', '/auth/forgot-password']
+    const isAuthEndpoint = authEndpoints.some(ep => original.url?.includes(ep))
+
+    if (error.response?.status === 401 && !original._retry && !isAuthEndpoint) {
       const refreshToken = getRefreshToken()
       if (!refreshToken) {
-        clearTokens()
-        localStorage.removeItem('kinta_session')
+        const clear = await getClearAuthState()
+        clear()
         window.location.href = '/login'
         return Promise.reject(error)
       }
@@ -77,14 +93,15 @@ api.interceptors.response.use(
         if (original.headers) original.headers['Authorization'] = `Bearer ${accessToken}`
         return api(original)
       } catch {
-        clearTokens()
-        localStorage.removeItem('kinta_session')
+        const clear = await getClearAuthState()
+        clear()
         window.location.href = '/login'
         return Promise.reject(error)
       } finally {
         isRefreshing = false
       }
     }
+
 
     return Promise.reject(error)
   },

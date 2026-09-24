@@ -44,8 +44,8 @@ function addAndOpen() {
         <div class="drawer-body">
           <div class="ph-stripe" style="height:230px;border-radius:16px;display:grid;place-items:center;margin-bottom:16px;position:relative">
             <span v-if="product.off" class="off-badge">-{{ product.off }}%</span>
-            <AppTile :icon="product.icon" :tint="product.tint" :size="72" :radius="18" />
-            <span class="lab" style="position:absolute;bottom:12px">product photo</span>
+            <img v-if="product.image" :src="product.image" :alt="product.name" style="width:100%;height:100%;object-fit:cover" />
+            <AppTile v-else :icon="product.icon" :tint="product.tint" :size="72" :radius="18" />
           </div>
 
           <h3 style="font-size:19px">{{ product.name }}</h3>
@@ -66,8 +66,7 @@ function addAndOpen() {
           </div>
 
           <p class="muted" style="font-size:13.5px;line-height:1.6;margin-top:14px">
-            Sold by <strong style="color:var(--ink-2)">{{ product.store }}</strong>.
-            Ships nationwide in 2–4 days. Pay securely — funds are held in escrow until you confirm delivery.
+            {{ product.description || `Sold by ${product.store}. Ships nationwide in 2–4 days. Pay securely — funds are held in escrow until you confirm delivery.` }}
           </p>
 
           <div class="center" style="gap:12px;margin-top:18px">

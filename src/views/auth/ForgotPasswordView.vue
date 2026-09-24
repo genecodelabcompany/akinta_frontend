@@ -20,6 +20,7 @@ async function handleSubmit() {
     sent.value = true
   } catch (err: any) {
     error.value =
+      err.response?.data?.error?.message ||
       err.response?.data?.message ||
       err.response?.data?.error ||
       'Something went wrong. Please try again.'

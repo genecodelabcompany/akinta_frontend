@@ -17,6 +17,7 @@ export interface CreateProductPayload {
 export interface ProductFilterParams {
   search?: string
   categoryId?: string
+  status?: string
   minPrice?: number
   maxPrice?: number
   page?: number
@@ -35,7 +36,7 @@ export const productsService = {
   },
 
   async create(storeId: string, payload: CreateProductPayload) {
-    const { data } = await api.post(`/stores/${storeId}/products`, payload)
+    const { data } = await api.post('/products', payload, { params: { storeId } })
     return data.data
   },
 
@@ -47,5 +48,10 @@ export const productsService = {
   async remove(productId: string) {
     const { data } = await api.delete(`/products/${productId}`)
     return data.data
+  },
+
+  async uploadImage(imageBase64: string, mimeType: string): Promise<string> {
+    const { data } = await api.post('/uploads/image', { imageBase64, mimeType })
+    return data.data?.url ?? ''
   },
 }

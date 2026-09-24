@@ -25,18 +25,25 @@ function tintBg(tint: string) {
   <div class="mp-card" @click="openProduct(product)">
     <div
       class="img"
-      style="height:158px;position:relative;display:grid;place-items:center"
+      style="height:158px;position:relative;display:grid;place-items:center;overflow:hidden"
       :style="{ background: tintBg(product.tint) }"
     >
       <span v-if="product.off" class="off-badge">-{{ product.off }}%</span>
       <button
         :class="['heart', isWished() ? 'on' : '']"
         @click.stop="store.toggleWishlist(product.id)"
-        style="position:absolute;top:9px;right:9px;width:32px;height:32px;border-radius:8px;background:rgba(255,255,255,.92);display:grid;place-items:center;border:none;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.1)"
+        style="position:absolute;top:9px;right:9px;width:32px;height:32px;border-radius:8px;background:rgba(255,255,255,.92);display:grid;place-items:center;border:none;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.1);z-index:2"
       >
         <AppIcon name="heart" :size="15" :style="{ color: isWished() ? 'var(--danger)' : 'var(--muted)', fill: isWished() ? 'var(--danger)' : 'none' }" />
       </button>
-      <AppTile :icon="product.icon" :tint="product.tint" :size="56" :radius="18" />
+      <img
+        v-if="product.image"
+        :src="product.image"
+        :alt="product.name"
+        style="width:100%;height:100%;object-fit:cover"
+        loading="lazy"
+      />
+      <AppTile v-else :icon="product.icon" :tint="product.tint" :size="56" :radius="18" />
     </div>
     <div class="pb">
       <div class="st">{{ product.store }}</div>

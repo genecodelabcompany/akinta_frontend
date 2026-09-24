@@ -30,6 +30,9 @@ export interface Route {
   orders: string[]
   status: string
   stops_completed: number
+  startCoords: [number, number]   // [lng, lat]
+  endCoords:   [number, number]
+  waypoints?:  [number, number][]
 }
 
 export interface RiderStats {
@@ -43,6 +46,7 @@ export interface RiderStats {
   phone: string
   score?: number
   deliveries_total?: number
+  coords?: [number, number]  // [lng, lat]
 }
 
 export interface LogisticsTxn {
@@ -71,16 +75,34 @@ export const deliveryJobs: DeliveryJob[] = [
 ]
 
 export const routes: Route[] = [
-  { id: 'RT-001', stops: 12, distance: '64 km', eta: '4h 20m', earnings: 580, orders: ['KNT12401', 'KNT12402', 'KNT12403', 'KNT12404'], status: 'active', stops_completed: 7 },
-  { id: 'RT-002', stops: 8, distance: '42 km', eta: '2h 50m', earnings: 340, orders: ['KNT12405', 'KNT12406'], status: 'active', stops_completed: 4 },
-  { id: 'RT-003', stops: 10, distance: '58 km', eta: '3h 40m', earnings: 480, orders: ['KNT12407', 'KNT12408'], status: 'pending', stops_completed: 0 },
+  {
+    id: 'RT-001', stops: 12, distance: '64 km', eta: '4h 20m', earnings: 580,
+    orders: ['KNT12401', 'KNT12402', 'KNT12403', 'KNT12404'], status: 'active', stops_completed: 7,
+    startCoords: [-0.003, 5.630],   // Tema Port
+    endCoords:   [-0.207, 5.545],   // Accra Central
+    waypoints:   [[-0.071, 5.621], [-0.135, 5.582], [-0.169, 5.560]],
+  },
+  {
+    id: 'RT-002', stops: 8, distance: '42 km', eta: '2h 50m', earnings: 340,
+    orders: ['KNT12405', 'KNT12406'], status: 'active', stops_completed: 4,
+    startCoords: [-0.176, 5.568],   // Osu
+    endCoords:   [-0.262, 5.551],   // Dansoman
+    waypoints:   [[-0.210, 5.558]],
+  },
+  {
+    id: 'RT-003', stops: 10, distance: '58 km', eta: '3h 40m', earnings: 480,
+    orders: ['KNT12407', 'KNT12408'], status: 'pending', stops_completed: 0,
+    startCoords: [-0.003, 5.630],   // Tema
+    endCoords:   [-0.187, 5.603],   // Airport Area
+    waypoints:   [[-0.090, 5.618], [-0.140, 5.610]],
+  },
 ]
 
 export const riderStats: RiderStats[] = [
-  { name: 'Kwame Mensah',  avatar: 1, status: 'active',  rating: 4.9, jobs_today: 12, earnings_today: 560, vehicle: 'Motorcycle', phone: '+233 24 123 4567', score: 98, deliveries_total: 1248 },
-  { name: 'Ama Johnson',   avatar: 2, status: 'active',  rating: 4.8, jobs_today: 9,  earnings_today: 420, vehicle: 'Motorbike',  phone: '+233 24 234 5678', score: 94, deliveries_total: 876 },
-  { name: 'Kofi Asare',    avatar: 3, status: 'offline', rating: 4.6, jobs_today: 0,  earnings_today: 0,   vehicle: 'Bicycle',    phone: '+233 24 345 6789', score: 82, deliveries_total: 524 },
-  { name: 'Esi Boateng',   avatar: 4, status: 'active',  rating: 4.7, jobs_today: 15, earnings_today: 680, vehicle: 'Motorcycle', phone: '+233 24 456 7890', score: 91, deliveries_total: 1102 },
+  { name: 'Kwame Mensah',  avatar: 1, status: 'active',  rating: 4.9, jobs_today: 12, earnings_today: 560, vehicle: 'Motorcycle', phone: '+233 24 123 4567', score: 98, deliveries_total: 1248, coords: [-0.071, 5.621] },
+  { name: 'Ama Johnson',   avatar: 2, status: 'active',  rating: 4.8, jobs_today: 9,  earnings_today: 420, vehicle: 'Motorbike',  phone: '+233 24 234 5678', score: 94, deliveries_total: 876,  coords: [-0.210, 5.558] },
+  { name: 'Kofi Asare',    avatar: 3, status: 'offline', rating: 4.6, jobs_today: 0,  earnings_today: 0,   vehicle: 'Bicycle',    phone: '+233 24 345 6789', score: 82, deliveries_total: 524,  coords: [-0.187, 5.570] },
+  { name: 'Esi Boateng',   avatar: 4, status: 'active',  rating: 4.7, jobs_today: 15, earnings_today: 680, vehicle: 'Motorcycle', phone: '+233 24 456 7890', score: 91, deliveries_total: 1102, coords: [-0.135, 5.582] },
 ]
 
 export const logisticsTxns: LogisticsTxn[] = [

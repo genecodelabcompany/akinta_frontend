@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, inject } from 'vue'
+import { ref, computed, inject, onMounted } from 'vue'
 import { CurrencyKey } from '@/composables/useCurrency'
+import { ordersService } from '@/services/orders'
 import StatCard from '@/components/StatCard.vue'
 import BarChart from '@/components/BarChart.vue'
 import DatePill from '@/components/DatePill.vue'
@@ -9,15 +10,37 @@ import PageHead from '@/components/PageHead.vue'
 const currency = inject(CurrencyKey)!
 const fmt = computed(() => currency.fmt.value)
 
-const months = ['Dec','Jan','Feb','Mar','Apr','May']
-const revenue = [42,55,61,78,71,92]
+const loading = ref(true)
+const totalRevenue = ref(0)
+const totalOrders = ref(0)
+const avgOrderValue = ref(0)
+const revenueByMonth = ref<{ labels: string[]; data: number[] }>({ labels: [], data: [] })
 
-const channels = [
-  { l:'Marketplace',     v:48, c:'#16A34A' },
-  { l:'WhatsApp Store',  v:31, c:'#0e8e7f' },
-  { l:'Direct link',     v:14, c:'#3B82F6' },
-  { l:'Referrals',       v:7,  c:'#8B5CF6' },
-]
+onMounted(async () => {
+  try {
+    const res = await ordersService.sellerList({ limit: 500 })
+    const orders = Array.isArray(res?.data) ? res.data : []
+    totalOrders.value = orders.length
+    totalRevenue.value = orders.reduce((s: number, o: any) => s + Number(o.totalAmount ?? 0), 0)
+    avgOrderValue.value = totalOrders.value > 0 ? Math.round(totalRevenue.value / totalOrders.value) : 0
+
+    // Build monthly revenue
+    const byMonth: Record<string, number> = {}
+    orders.forEach((o: any) => {
+      const month = (o.createdAt ?? '').slice(0, 7) // YYYY-MM
+      if (month) byMonth[month] = (byMonth[month] ?? 0) + Number(o.totalAmount ?? 0)
+    })
+    const sorted = Object.entries(byMonth).sort(([a], [b]) => a.localeCompare(b)).slice(-6)
+    revenueByMonth.value = {
+      labels: sorted.map(([m]) => {
+        const d = new Date(m + '-01')
+        return d.toLocaleDateString('en-GB', { month: 'short' })
+      }),
+      data: sorted.map(([, v]) => v),
+    }
+  } catch { /* leave empty */ }
+  loading.value = false
+})
 </script>
 
 <template>
@@ -26,32 +49,24 @@ const channels = [
       <DatePill />
     </PageHead>
 
-    <div class="grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:var(--gap)">
-      <StatCard icon="dollar" tint="green"  label="Revenue (6mo)"    :value="fmt(399000,{decimals:0})" delta="22%"  :up="true" />
-      <StatCard icon="chart"  tint="blue"   label="Conversion rate" value="3.8%"                       delta="0.6%" :up="true" />
-      <StatCard icon="cart"   tint="violet" label="Avg. basket"     :value="fmt(264)"                 delta="6.1%" :up="true" />
-      <StatCard icon="users"  tint="gold"   label="New vs returning" value="62 / 38"                  foot="% split" delta="—" :up="true" />
-    </div>
+    <div v-if="loading" class="empty" style="padding:60px 0">Loading analytics...</div>
 
-    <div class="grid" style="grid-template-columns:1.5fr 1fr;align-items:start">
+    <template v-else>
+      <div class="grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:var(--gap)">
+        <StatCard icon="dollar" tint="green"  label="Total Revenue"    :value="fmt(totalRevenue, { decimals: 0 })" />
+        <StatCard icon="chart"  tint="blue"   label="Total Orders"     :value="String(totalOrders)" />
+        <StatCard icon="cart"   tint="violet" label="Avg. Order Value" :value="fmt(avgOrderValue)" />
+        <StatCard icon="users"  tint="gold"   label="Revenue (6mo)"    :value="fmt(totalRevenue, { decimals: 0 })" />
+      </div>
+
       <div class="card card-pad">
         <div class="card-head">
           <h3>Revenue by month</h3>
           <div class="seg"><button class="on">Revenue</button><button>Orders</button></div>
         </div>
-        <BarChart :data="revenue" :labels="months" />
+        <BarChart v-if="revenueByMonth.labels.length" :data="revenueByMonth.data" :labels="revenueByMonth.labels" />
+        <div v-else class="empty" style="padding:40px">No revenue data yet</div>
       </div>
-
-      <div class="card card-pad">
-        <div class="card-head"><h3>Sales by channel</h3></div>
-        <div v-for="s in channels" :key="s.l" style="padding:11px 0;border-bottom:1px solid var(--border-2)">
-          <div class="between" style="margin-bottom:7px">
-            <span style="font-weight:600;font-size:13.5px">{{ s.l }}</span>
-            <span class="cell-strong">{{ s.v }}%</span>
-          </div>
-          <div class="bar"><span :style="{width:`${s.v}%`,background:s.c}" /></div>
-        </div>
-      </div>
-    </div>
+    </template>
   </div>
 </template>

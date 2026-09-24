@@ -92,6 +92,7 @@ export const navItems: NavItem[] = [
   { id: 'products',    label: 'Products',            icon: 'box',      path: '/seller/products' },
   { id: 'orders',      label: 'Orders',              icon: 'bag',      path: '/seller/orders',      badge: '24' },
   { id: 'customers',   label: 'Customers',           icon: 'users',    path: '/seller/customers' },
+  { id: 'reviews',     label: 'Reviews',             icon: 'star',     path: '/seller/reviews' },
   { id: 'analytics',   label: 'Analytics',           icon: 'chart',    path: '/seller/analytics' },
   { id: 'whatsapp',    label: 'WhatsApp Store',      icon: 'whatsapp', path: '/seller/whatsapp',    tag: 'New' },
   { id: 'ai',          label: 'AI Tools',            icon: 'sparkles', path: '/seller/ai' },

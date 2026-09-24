@@ -1,12 +1,20 @@
 <script setup lang="ts">
 import { computed, inject } from 'vue'
+import { useRouter } from 'vue-router'
 import { CurrencyKey } from '@/composables/useCurrency'
 import { BuyerStoreKey, OpenBuyerAddMoneyKey } from '@/composables/buyerKeys'
 import AppIcon from '@/components/AppIcon.vue'
 import AppTile from '@/components/AppTile.vue'
 
 defineProps<{ open: boolean }>()
-defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: [] }>()
+
+const router = useRouter()
+
+function goCheckout() {
+  emit('close')
+  router.push('/buyer/checkout')
+}
 
 const currency    = inject(CurrencyKey)!
 const fmt         = computed(() => currency.fmt.value)
@@ -42,8 +50,16 @@ const total     = computed(() => store.cartTotal.value + escrowFee.value + shipp
           class="center"
           style="gap:12px;padding:12px 0;border-bottom:1px solid var(--border-2)"
         >
-          <div class="ph-stripe" style="width:56px;height:56px;border-radius:12px;display:grid;place-items:center;flex:0 0 56px">
-            <AppTile :icon="item.product.icon" :tint="item.product.tint" :size="30" />
+          <div class="ph-stripe" style="width:56px;height:56px;border-radius:12px;flex:0 0 56px;overflow:hidden">
+            <img
+              v-if="item.product.image"
+              :src="item.product.image"
+              :alt="item.product.name"
+              style="width:100%;height:100%;object-fit:cover;display:block"
+            />
+            <div v-else style="width:100%;height:100%;display:grid;place-items:center">
+              <AppTile :icon="item.product.icon" :tint="item.product.tint" :size="30" />
+            </div>
           </div>
           <div style="flex:1;min-width:0">
             <div class="cell-strong" style="font-size:13.8px">{{ item.product.name }}</div>
@@ -77,7 +93,7 @@ const total     = computed(() => store.cartTotal.value + escrowFee.value + shipp
           <span style="font-weight:700">Total</span>
           <span style="font-weight:800;font-family:var(--font-head);font-size:18px">{{ fmt(total) }}</span>
         </div>
-        <button class="btn btn-primary" style="width:100%;justify-content:center">
+        <button class="btn btn-primary" style="width:100%;justify-content:center" @click="goCheckout">
           <AppIcon name="shield" /> Checkout securely
         </button>
         <button class="btn btn-ghost btn-sm" style="width:100%;justify-content:center;margin-top:8px" @click="openAddMoney()">

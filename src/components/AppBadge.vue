@@ -8,15 +8,22 @@ const props = defineProps<{
 }>()
 
 const badgeClass: Record<string, string> = {
-  Delivered: 'b-delivered', Processing: 'b-processing', Shipped: 'b-shipped',
-  Pending: 'b-pending', Cancelled: 'b-cancelled', active: 'b-active',
+  Delivered: 'b-delivered', DELIVERED: 'b-delivered',
+  Processing: 'b-processing', PROCESSING: 'b-processing',
+  Shipped: 'b-shipped', SHIPPED: 'b-shipped',
+  Pending: 'b-pending', PENDING: 'b-pending',
+  Cancelled: 'b-cancelled', CANCELLED: 'b-cancelled',
+  Paid: 'b-delivered', PAID: 'b-delivered',
+  active: 'b-active',
   low: 'b-low', draft: 'b-draft', escrow: 'b-escrow', released: 'b-released',
-  disputed: 'b-cancelled', held: 'b-escrow', Paid: 'b-delivered',
+  disputed: 'b-cancelled', held: 'b-escrow',
   Held: 'b-escrow', Refunded: 'b-cancelled',
   // Admin statuses
   completed: 'b-delivered', processing: 'b-processing', pending: 'b-pending',
   suspended: 'b-cancelled', open: 'b-low', resolved: 'b-delivered',
   escalated: 'b-cancelled', flagged: 'b-cancelled',
+  // Sourcing requests
+  matched: 'b-active', closed: 'b-draft',
 }
 
 const badgeText: Record<string, string> = {

@@ -1,12 +1,24 @@
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import type { BuyerProduct, CartItem } from '@/data/buyer'
 
+const WISHLIST_KEY = 'kinta_wishlist'
+
+function loadWishlist(): string[] {
+  try { return JSON.parse(localStorage.getItem(WISHLIST_KEY) ?? '[]') } catch { return [] }
+}
+
+function saveWishlist(ids: string[]) {
+  localStorage.setItem(WISHLIST_KEY, JSON.stringify(ids))
+}
+
 const cart = ref<CartItem[]>([])
-const wishlist = ref<string[]>(['B3'])
+const wishlist = ref<string[]>(loadWishlist())
 
 export function useBuyerStore() {
   const cartCount = computed(() => cart.value.reduce((s, c) => s + c.qty, 0))
   const cartTotal = computed(() => cart.value.reduce((s, c) => s + c.product.price * c.qty, 0))
+
+  watch(wishlist, saveWishlist, { deep: true })
 
   function addToCart(product: BuyerProduct, qty = 1) {
     const existing = cart.value.find(c => c.product.id === product.id)
@@ -31,5 +43,9 @@ export function useBuyerStore() {
     }
   }
 
-  return { cart, wishlist, cartCount, cartTotal, addToCart, changeQty, removeItem, toggleWishlist }
+  function clearCart() {
+    cart.value = []
+  }
+
+  return { cart, wishlist, cartCount, cartTotal, addToCart, changeQty, removeItem, toggleWishlist, clearCart }
 }

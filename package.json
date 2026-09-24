@@ -6,15 +6,22 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc && vite build",
-    "preview": "vite preview"
+    "build:only": "vite build",
+    "preview": "vite preview",
+    "check:markdown": "esbuild src/utils/markdown.ts --bundle --format=esm --outfile=scripts/markdown.bundle.mjs && node scripts/markdown-check.mjs",
+    "check:clipboard": "esbuild src/utils/clipboard.ts --bundle --format=esm --outfile=scripts/clipboard.bundle.mjs && node scripts/clipboard-check.mjs",
+    "check:ai-output": "esbuild src/utils/markdown.ts --bundle --format=esm --outfile=scripts/markdown.bundle.mjs && node scripts/render-ai-output.mjs"
   },
   "dependencies": {
+    "@maptiler/sdk": "^4.0.2",
     "axios": "^1.16.1",
     "lucide-vue-next": "^0.344.0",
+    "socket.io-client": "^4.8.3",
     "vue": "^3.4.21",
     "vue-router": "^4.3.0"
   },
   "devDependencies": {
+    "@types/node": "^25.9.3",
     "@vitejs/plugin-vue": "^5.0.4",
     "typescript": "^5.2.2",
     "vite": "^5.2.0",

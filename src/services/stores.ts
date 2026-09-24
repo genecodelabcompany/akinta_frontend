@@ -2,16 +2,18 @@ import api from './api'
 
 export interface CreateStorePayload {
   name: string
+  slug: string
   description?: string
-  category?: string
-  currency?: string
-  logoUrl?: string
-  bannerUrl?: string
+  whatsappNumber?: string
+  categoryId?: string
+  logo?: string
+  banner?: string
+  primaryColor?: string
 }
 
 export const storesService = {
   async myStore() {
-    const { data } = await api.get('/stores/mine')
+    const { data } = await api.get('/stores/me')
     return data.data
   },
 

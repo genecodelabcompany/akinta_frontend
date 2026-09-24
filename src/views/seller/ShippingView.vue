@@ -8,6 +8,30 @@ import AppIcon from '@/components/AppIcon.vue'
 import ToggleSwitch from '@/components/ToggleSwitch.vue'
 import PageHead from '@/components/PageHead.vue'
 
+// ── Book pickup modal ──────────────────────────────────────────────────────
+const showPickupModal = ref(false)
+const pickupForm = ref({ address: '', date: '', notes: '' })
+const bookingDone = ref(false)
+const booking = ref(false)
+
+async function confirmPickup() {
+  if (!pickupForm.value.address || !pickupForm.value.date) return
+  booking.value = true
+  await new Promise(r => setTimeout(r, 1200))
+  booking.value = false
+  bookingDone.value = true
+  await new Promise(r => setTimeout(r, 1400))
+  showPickupModal.value = false
+  bookingDone.value = false
+  pickupForm.value = { address: '', date: '', notes: '' }
+}
+
+// ── Delivery settings modal ────────────────────────────────────────────────
+const showSettingsModal = ref(false)
+const defCourier = ref('KINTA Express')
+const autoPickup = ref(true)
+const smsUpdates = ref(true)
+
 const currency = inject(CurrencyKey)!
 const fmt = computed(() => currency.fmt.value)
 
@@ -36,8 +60,8 @@ const zones = ref([
   <div class="view-anim">
     <PageHead title="Shipping & Delivery" sub="Track active shipments and manage delivery zones">
       <div class="center" style="gap:10px">
-        <button class="btn btn-ghost"><AppIcon name="settings" :size="16" /> Delivery settings</button>
-        <button class="btn btn-primary"><AppIcon name="truck" :size="16" /> Book pickup</button>
+        <button class="btn btn-ghost" @click="showSettingsModal = true"><AppIcon name="settings" :size="16" /> Delivery settings</button>
+        <button class="btn btn-primary" @click="showPickupModal = true"><AppIcon name="truck" :size="16" /> Book pickup</button>
       </div>
     </PageHead>
 
@@ -92,5 +116,103 @@ const zones = ref([
         </div>
       </div>
     </div>
+
+    <!-- ── Book Pickup Modal ────────────────────────────────────────────── -->
+    <Teleport to="body">
+      <template v-if="showPickupModal">
+        <div class="modal-scrim" @click="showPickupModal = false" />
+        <div class="modal-wrap">
+          <div class="modal-card" style="max-width:420px;width:100%">
+            <div class="between" style="margin-bottom:20px">
+              <h3 style="margin:0;font-size:17px;font-weight:800;color:var(--ink)">Book a pickup</h3>
+              <button class="icon-btn" @click="showPickupModal = false"><AppIcon name="x" /></button>
+            </div>
+
+            <div v-if="bookingDone" style="text-align:center;padding:20px 0 10px">
+              <div style="width:60px;height:60px;border-radius:50%;background:var(--accent);display:grid;place-items:center;margin:0 auto 14px;box-shadow:0 8px 24px rgba(22,163,74,.3)">
+                <AppIcon name="check" :size="28" style="color:#fff" />
+              </div>
+              <h4 style="margin:0 0 6px;font-size:17px">Pickup scheduled!</h4>
+              <p class="muted" style="font-size:13px;margin:0">KINTA Express will arrive on {{ pickupForm.date }}.</p>
+            </div>
+
+            <template v-else>
+              <div style="display:flex;flex-direction:column;gap:14px">
+                <div>
+                  <label class="form-label">Pickup address *</label>
+                  <input v-model="pickupForm.address" class="form-input" placeholder="e.g. 14 Cantonments Road, Accra" />
+                </div>
+                <div>
+                  <label class="form-label">Preferred date *</label>
+                  <input v-model="pickupForm.date" type="date" class="form-input" />
+                </div>
+                <div>
+                  <label class="form-label">Notes (optional)</label>
+                  <textarea v-model="pickupForm.notes" class="form-input" rows="2" style="resize:vertical;font-family:inherit" placeholder="e.g. Call before arriving" />
+                </div>
+              </div>
+              <div class="between" style="margin-top:20px;gap:10px">
+                <button class="btn btn-ghost" @click="showPickupModal = false">Cancel</button>
+                <button class="btn btn-primary"
+                  :disabled="!pickupForm.address || !pickupForm.date || booking"
+                  @click="confirmPickup">
+                  <AppIcon v-if="booking" name="sparkles" :size="15" />
+                  <AppIcon v-else name="truck" :size="15" />
+                  {{ booking ? 'Scheduling…' : 'Schedule pickup' }}
+                </button>
+              </div>
+            </template>
+          </div>
+        </div>
+      </template>
+    </Teleport>
+
+    <!-- ── Delivery Settings Modal ──────────────────────────────────────── -->
+    <Teleport to="body">
+      <template v-if="showSettingsModal">
+        <div class="modal-scrim" @click="showSettingsModal = false" />
+        <div class="modal-wrap">
+          <div class="modal-card" style="max-width:400px;width:100%">
+            <div class="between" style="margin-bottom:20px">
+              <h3 style="margin:0;font-size:17px;font-weight:800;color:var(--ink)">Delivery settings</h3>
+              <button class="icon-btn" @click="showSettingsModal = false"><AppIcon name="x" /></button>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:16px">
+              <div>
+                <label class="form-label">Default courier</label>
+                <select v-model="defCourier" class="form-input">
+                  <option>KINTA Express</option>
+                  <option>SpeedDash</option>
+                  <option>GhanaPost</option>
+                </select>
+              </div>
+              <div class="between" style="padding:12px;background:var(--surface-2);border-radius:10px">
+                <div>
+                  <div style="font-weight:700;font-size:13.5px;color:var(--ink)">Auto-request pickup</div>
+                  <div style="font-size:12px;color:var(--muted)">Automatically book pickup when order is placed</div>
+                </div>
+                <ToggleSwitch v-model="autoPickup" />
+              </div>
+              <div class="between" style="padding:12px;background:var(--surface-2);border-radius:10px">
+                <div>
+                  <div style="font-weight:700;font-size:13.5px;color:var(--ink)">SMS updates to buyers</div>
+                  <div style="font-size:12px;color:var(--muted)">Send tracking SMS at each delivery stage</div>
+                </div>
+                <ToggleSwitch v-model="smsUpdates" />
+              </div>
+            </div>
+
+            <div class="between" style="margin-top:20px;gap:10px">
+              <button class="btn btn-ghost" @click="showSettingsModal = false">Cancel</button>
+              <button class="btn btn-primary" @click="showSettingsModal = false">
+                <AppIcon name="check" :size="15" /> Save settings
+              </button>
+            </div>
+          </div>
+        </div>
+      </template>
+    </Teleport>
+
   </div>
 </template>

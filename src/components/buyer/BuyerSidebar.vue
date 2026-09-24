@@ -53,10 +53,10 @@ async function navigate(path: string) {
     </nav>
 
     <!-- Refer & earn card -->
-    <div class="refer-card">
+    <div class="refer-card" @click="navigate('/buyer/referrals')" style="cursor:pointer">
       <div class="rt1">Refer &amp; Earn</div>
       <div class="rt2">Invite friends and earn up to 5% on their orders.</div>
-      <button class="go"><AppIcon name="chevR" :size="17" /></button>
+      <button class="go" @click.stop="navigate('/buyer/referrals')"><AppIcon name="chevR" :size="17" /></button>
     </div>
 
   </aside>

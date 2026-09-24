@@ -16,6 +16,7 @@ export interface Product {
   icon: string
   tint: string
   rating: number
+  image?: string
 }
 
 export interface Order {
