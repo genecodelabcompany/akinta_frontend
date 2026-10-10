@@ -154,6 +154,26 @@ export const aiService = {
     return reply || 'No response from the AI. Please try again.'
   },
 
+  async recommend(context: string) {
+    const { data } = await api.post('/ai/generate/recommendations', { context })
+    return data.data as { recommendations: string }
+  },
+
+  async trends(category: string) {
+    const { data } = await api.post('/ai/generate/trends', { category })
+    return data.data as { analysis: string }
+  },
+
+  async pricing(payload: { productName: string; cost?: number; currentPrice?: number; currency?: string }) {
+    const { data } = await api.post('/ai/generate/pricing', payload)
+    return data.data as { suggestion: string }
+  },
+
+  async translate(text: string, targetLang = 'en') {
+    const { data } = await api.post('/ai/translate', { text, targetLang })
+    return data.data as { original: string; translated: string; detectedLanguage: string }
+  },
+
   async getRecommendations(customerContext: string): Promise<string> {
     const data = await aiPost('/ai/generate/recommendations', { context: customerContext })
     return pickText(data, ['recommendations', 'text'])

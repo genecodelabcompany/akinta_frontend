@@ -1,108 +1,113 @@
 <script setup lang="ts">
 import { ref, computed, inject, onMounted } from 'vue'
 import { CurrencyKey } from '@/composables/useCurrency'
-import { ordersService } from '@/services/orders'
 import { TINTS } from '@/data'
+import { ordersService } from '@/services/orders'
+import { apiErrorMessage } from '@/composables/useAsyncData'
+import { toast } from '@/composables/useToast'
 import StatCard from '@/components/StatCard.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import PageHead from '@/components/PageHead.vue'
 
 const currency = inject(CurrencyKey)!
 const fmt = computed(() => currency.fmt.value)
+const search = ref('')
+const ordersRaw = ref<any[]>([])
+const loading = ref(false)
 
-const loading = ref(true)
-const customers = ref<Array<{ name: string; orders: number; spent: number; last: string; tier: string }>>([])
-const totalCount = ref(0)
+const PAID = ['PAID', 'PROCESSING', 'PACKED', 'SHIPPED', 'DELIVERED', 'COMPLETED']
 
-onMounted(async () => {
-  try {
-    const res = await ordersService.sellerList({ limit: 500 })
-    const orders: any[] = Array.isArray(res?.data) ? res.data : []
+// Derive a customer list from the seller's orders.
+const customers = computed(() => {
+  const map = new Map<string, { name: string; orders: number; spent: number; last: string; lastTs: number }>()
+  for (const o of ordersRaw.value) {
+    const id = o.buyerId
+    const name = o.buyer ? `${o.buyer.firstName ?? ''} ${o.buyer.lastName ?? ''}`.trim() || 'Customer' : 'Customer'
+    const ts = new Date(o.createdAt).getTime()
+    const cur = map.get(id) || { name, orders: 0, spent: 0, last: '', lastTs: 0 }
+    cur.orders += 1
+    if (PAID.includes(o.status)) cur.spent += Number(o.totalAmount)
+    if (ts > cur.lastTs) { cur.lastTs = ts; cur.last = new Date(o.createdAt).toLocaleDateString() }
+    map.set(id, cur)
+  }
+  let arr = Array.from(map.values()).map((c) => ({
+    ...c,
+    tier: c.spent > 2000 ? 'Gold' : c.spent > 500 ? 'Silver' : 'Bronze',
+  }))
+  if (search.value) arr = arr.filter((c) => c.name.toLowerCase().includes(search.value.toLowerCase()))
+  return arr.sort((a, b) => b.spent - a.spent)
+})
 
-    // Group by buyer
-    const byBuyer: Record<string, { name: string; count: number; spent: number; lastDate: string }> = {}
-    orders.forEach((o: any) => {
-      const id = o.buyerId ?? 'unknown'
-      const name = o.buyer?.firstName ? `${o.buyer.firstName} ${o.buyer.lastName}`.trim() : 'Customer'
-      if (!byBuyer[id]) byBuyer[id] = { name, count: 0, spent: 0, lastDate: '' }
-      byBuyer[id].count++
-      byBuyer[id].spent += Number(o.totalAmount ?? 0)
-      if (o.createdAt && o.createdAt > byBuyer[id].lastDate) byBuyer[id].lastDate = o.createdAt
-    })
-
-    const list = Object.values(byBuyer).sort((a, b) => b.spent - a.spent)
-    totalCount.value = list.length
-    customers.value = list.map(c => ({
-      name: c.name,
-      orders: c.count,
-      spent: c.spent,
-      last: c.lastDate ? new Date(c.lastDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '—',
-      tier: c.spent >= 5000 ? 'Gold' : c.spent >= 2000 ? 'Silver' : 'Bronze',
-    }))
-  } catch { /* leave empty */ }
-  loading.value = false
+const totalCustomers = computed(() => new Set(ordersRaw.value.map((o) => o.buyerId)).size)
+const repeatRate = computed(() => {
+  const counts = new Map<string, number>()
+  ordersRaw.value.forEach((o) => counts.set(o.buyerId, (counts.get(o.buyerId) || 0) + 1))
+  const repeat = Array.from(counts.values()).filter((n) => n > 1).length
+  return totalCustomers.value ? Math.round((repeat / totalCustomers.value) * 100) : 0
+})
+const aov = computed(() => {
+  const paid = ordersRaw.value.filter((o) => PAID.includes(o.status))
+  if (!paid.length) return 0
+  return paid.reduce((s, o) => s + Number(o.totalAmount), 0) / paid.length
 })
 
 const tierTint: Record<string, string> = { Gold: 'gold', Silver: 'slate', Bronze: 'rose' }
+
+async function load() {
+  loading.value = true
+  try {
+    ordersRaw.value = (await ordersService.merchantOrders()) || []
+  } catch (e: any) {
+    toast.error(apiErrorMessage(e))
+  } finally {
+    loading.value = false
+  }
+}
+onMounted(load)
 </script>
 
 <template>
   <div class="view-anim">
-    <PageHead title="Customers" :sub="loading ? 'Loading...' : `${totalCount} customers`">
-      <div class="search"><AppIcon name="search" :size="17" /><input placeholder="Search customers…" /></div>
+    <PageHead title="Customers" :sub="`${totalCustomers} customers`">
+      <div class="search"><AppIcon name="search" :size="17" /><input v-model="search" placeholder="Search customers…" /></div>
     </PageHead>
 
-    <div v-if="loading" class="empty" style="padding:60px 0">Loading customers...</div>
+    <div class="grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:var(--gap)">
+      <StatCard icon="users" tint="blue" label="Total customers" :value="String(totalCustomers)" delta="" :up="true" />
+      <StatCard icon="star" tint="gold" label="Repeat rate" :value="`${repeatRate}%`" delta="" :up="true" />
+      <StatCard icon="dollar" tint="green" label="Avg. order value" :value="fmt(aov)" delta="" :up="true" />
+      <StatCard icon="bag" tint="violet" label="Orders" :value="String(ordersRaw.length)" delta="" :up="true" />
+    </div>
 
-    <template v-else>
-      <div class="grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:var(--gap)">
-        <StatCard icon="users"  tint="blue"   label="Total customers" :value="String(totalCount)" />
-        <StatCard icon="star"   tint="gold"   label="Repeat rate"     value="—" />
-        <StatCard icon="dollar" tint="green"  label="Avg. order value" :value="fmt(totalCount > 0 ? customers.reduce((s,c) => s + c.spent, 0) / customers.reduce((s,c) => s + c.orders, 0) : 0)" />
-        <StatCard icon="gift"   tint="violet" label="Total spent"      :value="fmt(customers.reduce((s,c) => s + c.spent, 0))" />
-      </div>
+    <div v-if="loading" class="card card-pad" style="text-align:center;padding:48px">Loading…</div>
+    <div v-else-if="!customers.length" class="card card-pad" style="text-align:center;padding:48px 24px">
+      <AppIcon name="users" :size="40" style="color:var(--muted);margin-bottom:12px" />
+      <h3 style="margin:0 0 6px">No customers yet</h3>
+      <p class="cell-mut" style="margin:0">Customers appear here once they order from your store.</p>
+    </div>
 
-      <div v-if="customers.length === 0" class="empty" style="padding:60px 0">
-        <div class="empty-icon"><AppIcon name="users" :size="32" /></div>
-        <h4>No customers yet</h4>
-        <p>Customers will appear after they place orders.</p>
-      </div>
-
-      <div v-else class="card card-pad">
-        <table class="tbl">
-          <thead>
-            <tr><th>Customer</th><th>Tier</th><th>Orders</th><th>Last order</th><th class="right">Total spent</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="(r, i) in customers" :key="i">
-              <td>
-                <div class="prod-cell">
-                  <div :style="{
-                    width:'38px',height:'38px',borderRadius:'50%',
-                    background:TINTS[tierTint[r.tier]][0],color:TINTS[tierTint[r.tier]][1],
-                    display:'grid',placeItems:'center',fontWeight:700,fontSize:'14px',
-                    flex:'0 0 38px'
-                  }">{{ r.name[0] }}</div>
-                  <div>
-                    <div class="cell-strong">{{ r.name }}</div>
-                  </div>
+    <div v-else class="card card-pad">
+      <table class="tbl">
+        <thead>
+          <tr><th>Customer</th><th>Tier</th><th>Orders</th><th>Last order</th><th class="right">Total spent</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="(r, i) in customers" :key="i">
+            <td>
+              <div class="prod-cell">
+                <div :style="{ width: '38px', height: '38px', borderRadius: '50%', background: TINTS[tierTint[r.tier]][0], color: TINTS[tierTint[r.tier]][1], display: 'grid', placeItems: 'center', fontWeight: 700, fontSize: '14px' }">
+                  {{ r.name.split(' ').map((w) => w[0]).join('').slice(0, 2) }}
                 </div>
-              </td>
-              <td>
-                <span :style="{
-                  display:'inline-block',padding:'3px 12px',borderRadius:'20px',
-                  fontSize:'11.5px',fontWeight:700,
-                  background:TINTS[tierTint[r.tier]][0],
-                  color:TINTS[tierTint[r.tier]][1]
-                }">{{ r.tier }}</span>
-              </td>
-              <td class="cell-mut">{{ r.orders }}</td>
-              <td class="cell-mut">{{ r.last }}</td>
-              <td class="right" style="font-weight:800;font-family:var(--font-head)">{{ fmt(r.spent) }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </template>
+                <div><div class="cell-strong">{{ r.name }}</div></div>
+              </div>
+            </td>
+            <td><span class="badge no-dot" :style="{ background: TINTS[tierTint[r.tier]][0], color: TINTS[tierTint[r.tier]][1] }">{{ r.tier }}</span></td>
+            <td>{{ r.orders }}</td>
+            <td class="muted">{{ r.last }}</td>
+            <td class="right cell-strong">{{ fmt(r.spent) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 </template>

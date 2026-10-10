@@ -12,6 +12,7 @@ export interface CreateStorePayload {
 }
 
 export const storesService = {
+  /** Seller: get own store (404 if none yet). */
   async myStore() {
     const { data } = await api.get('/stores/me')
     return data.data
@@ -27,13 +28,25 @@ export const storesService = {
     return data.data
   },
 
-  async list(params?: { page?: number; limit?: number; search?: string }) {
-    const { data } = await api.get('/stores', { params })
-    return data
+  async updateBranding(storeId: string, payload: { logo?: string; banner?: string; primaryColor?: string }) {
+    const { data } = await api.patch(`/stores/${storeId}/branding`, payload)
+    return data.data
   },
 
-  async get(slugOrId: string) {
-    const { data } = await api.get(`/stores/${slugOrId}`)
+  /** Public: browse active stores. */
+  async list() {
+    const { data } = await api.get('/stores')
+    return data.data
+  },
+
+  /** Public: view a store by slug. */
+  async getBySlug(slug: string) {
+    const { data } = await api.get(`/stores/${slug}`)
+    return data.data
+  },
+
+  async remove(storeId: string) {
+    const { data } = await api.delete(`/stores/${storeId}`)
     return data.data
   },
 }

@@ -1,4 +1,5 @@
 import axios from 'axios'
+import api from './api'
 
 /**
  * China sourcing feed — powered by the Elim open API (https://in.elim.asia).
@@ -279,6 +280,19 @@ export const sourcingService = {
       ...(sort ? { sort } : {}),
     })
     return mapPage(platform, data)
+  },
+
+  async myRequests() {
+    const { data } = await api.get('/sourcing/me')
+    return data.data
+  },
+  async create(payload: { imageUrl: string; description?: string }) {
+    const { data } = await api.post('/sourcing', payload)
+    return data.data
+  },
+  async get(id: string) {
+    const { data } = await api.get(`/sourcing/${id}`)
+    return data.data
   },
 }
 

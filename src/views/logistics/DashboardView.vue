@@ -1,50 +1,104 @@
 <script setup lang="ts">
-import { computed, inject } from 'vue'
+import { ref, computed, onMounted, inject } from 'vue'
 import { useRouter } from 'vue-router'
 import { CurrencyKey } from '@/composables/useCurrency'
-import { OpenJobDetailKey } from '@/composables/logisticsKeys'
-import { deliveryJobs, riderStats, logisticsTxns, TINTS } from '@/data/logistics'
+import { TINTS } from '@/data/logistics'
+import { logisticsService } from '@/services/logistics'
+import { walletService } from '@/services/wallet'
 import AppIcon from '@/components/AppIcon.vue'
 import AppBadge from '@/components/AppBadge.vue'
-import type { DeliveryJob } from '@/data/logistics'
 
-const router   = useRouter()
+const router = useRouter()
 const currency = inject(CurrencyKey)!
-const fmt      = computed(() => currency.fmt.value)
-const openJob  = inject(OpenJobDetailKey)!
+const fmt = computed(() => currency.fmt.value)
 
-/* ── Computed KPIs ─────────────────────────────────────────── */
-const activeJobs     = computed(() => deliveryJobs.filter(j => ['in_transit', 'picked_up'].includes(j.status)))
-const assignedJobs   = computed(() => deliveryJobs.filter(j => ['assigned', 'accepted'].includes(j.status)))
-const completedToday = computed(() => deliveryJobs.filter(j => j.status === 'delivered' && j.date?.includes('Today')))
-const urgentJobs     = computed(() => deliveryJobs.filter(j => j.priority === 'urgent' && j.status !== 'delivered'))
-const failedJobs     = computed(() => deliveryJobs.filter(j => j.status === 'failed'))
-const disputedJobs   = computed(() => deliveryJobs.filter(j => j.status === 'disputed'))
+const rawJobs = ref<any[]>([])
+const txns = ref<any[]>([])
+const riderBalance = ref(0)
 
-const todayEarnings  = computed(() =>
-  logisticsTxns.filter(t => t.date.includes('Today')).reduce((s, t) => s + t.earnings + t.bonus - Math.abs(t.fee), 0)
+const STATUS_MAP: Record<string, string> = { AVAILABLE: 'assigned', ASSIGNED: 'assigned', ACCEPTED: 'accepted', PICKED_UP: 'picked_up', IN_TRANSIT: 'in_transit', DELIVERED: 'delivered', FAILED: 'failed', DISPUTED: 'disputed' }
+const TINTLIST = ['green', 'blue', 'gold', 'violet', 'rose', 'teal']
+function tintFor(id: string) { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return TINTLIST[h % TINTLIST.length] }
+function addr(s: any) { try { const o = typeof s === 'string' ? JSON.parse(s) : s; return o?.city || o?.line1 || '—' } catch { return '—' } }
+
+const jobs = computed(() =>
+  rawJobs.value.map((j) => ({
+    id: j.id,
+    item: `Order #${(j.shipment?.order?.orderNumber || j.id).slice(-6)}`,
+    from: addr(j.shipment?.pickupAddress),
+    to: addr(j.shipment?.deliveryAddress),
+    distance: j.distance ? `${j.distance} km` : '—',
+    eta: '—',
+    amount: Number(j.earnAmount || 0),
+    tint: tintFor(j.id),
+    icon: 'truck',
+    priority: (j.priority || 'NORMAL').toLowerCase(),
+    status: STATUS_MAP[j.status] || 'assigned',
+    date: new Date(j.createdAt).toLocaleDateString(),
+  })),
 )
-const weekEarnings   = computed(() => logisticsTxns.reduce((s, t) => s + t.earnings, 0))
-const totalBonuses   = computed(() => logisticsTxns.reduce((s, t) => s + t.bonus, 0))
-const avgRating      = computed(() => (riderStats.reduce((s, r) => s + r.rating, 0) / riderStats.length).toFixed(1))
-const successRate     = computed(() => {
-  const total     = deliveryJobs.filter(j => j.status !== 'assigned' && j.status !== 'accepted').length
-  const delivered = deliveryJobs.filter(j => j.status === 'delivered').length
-  return total ? Math.round((delivered / total) * 100) : 0
+
+const activeJobs = computed(() => jobs.value.filter((j) => ['in_transit', 'picked_up'].includes(j.status)))
+const assignedJobs = computed(() => jobs.value.filter((j) => ['assigned', 'accepted'].includes(j.status)))
+const completedToday = computed(() => jobs.value.filter((j) => j.status === 'delivered'))
+const urgentJobs = computed(() => jobs.value.filter((j) => j.priority === 'urgent' && j.status !== 'delivered'))
+const failedJobs = computed(() => jobs.value.filter((j) => j.status === 'failed'))
+const disputedJobs = computed(() => jobs.value.filter((j) => j.status === 'disputed'))
+
+const totalEarnings = computed(() => txns.value.filter((t) => t.dir === 'in').reduce((s, t) => s + t.amount, 0))
+const todayEarnings = computed(() => txns.value.filter((t) => t.dir === 'in' && t.today).reduce((s, t) => s + t.amount, 0))
+const totalBonuses = computed(() => 0)
+const avgRating = computed(() => '5.0')
+const successRate = computed(() => {
+  const finished = jobs.value.filter((j) => ['delivered', 'failed'].includes(j.status)).length
+  const delivered = completedToday.value.length
+  return finished ? Math.round((delivered / finished) * 100) : 100
 })
+
 const kpis = computed(() => {
   const f = fmt.value
   return [
-  { icon: 'truck',   tint: 'blue',   label: 'Active Deliveries',  value: String(activeJobs.value.length),       sub: `${assignedJobs.value.length} queued`,       up: true,  delta: '+2 vs yesterday' },
-  { icon: 'check',   tint: 'green',  label: 'Completed Today',    value: String(completedToday.value.length),   sub: 'on-time rate 94%',                          up: true,  delta: '+3 from yesterday' },
-  { icon: 'dollar',  tint: 'green',  label: 'Revenue Today',      value: f(todayEarnings.value, {decimals:0}),  sub: `${f(totalBonuses.value, {decimals:0})} bonuses`, up: true, delta: '+18%' },
-  { icon: 'chart',   tint: 'violet', label: 'Revenue This Month', value: f(weekEarnings.value * 4, {decimals:0}), sub: 'projected month',                        up: true,  delta: '+12%' },
-  { icon: 'clock',   tint: 'gold',   label: 'Pending Payouts',    value: f(weekEarnings.value, {decimals:0}),   sub: 'ready to withdraw',                         up: true,  delta: 'available now' },
-  { icon: 'zap',     tint: 'teal',   label: 'Avg Delivery Time',  value: '38 min',                              sub: 'per order',                                 up: true,  delta: '−4 min vs avg' },
-  { icon: 'star',    tint: 'gold',   label: 'Success Rate',       value: `${successRate.value}%`,               sub: 'deliveries completed',                      up: true,  delta: '+2% this week' },
-  { icon: 'heart',   tint: 'rose',   label: 'Customer Rating',    value: avgRating.value,                       sub: 'avg across team',                           up: true,  delta: '+0.1 this week' },
+    { icon: 'truck', tint: 'blue', label: 'Active Deliveries', value: String(activeJobs.value.length), sub: `${assignedJobs.value.length} queued`, up: true, delta: '' },
+    { icon: 'check', tint: 'green', label: 'Completed', value: String(completedToday.value.length), sub: 'delivered', up: true, delta: '' },
+    { icon: 'dollar', tint: 'green', label: 'Earnings Today', value: f(todayEarnings.value, { decimals: 0 }), sub: 'credited', up: true, delta: '' },
+    { icon: 'chart', tint: 'violet', label: 'Total Earnings', value: f(totalEarnings.value, { decimals: 0 }), sub: 'all time', up: true, delta: '' },
+    { icon: 'wallet', tint: 'gold', label: 'Wallet Balance', value: f(riderBalance.value, { decimals: 0 }), sub: 'available', up: true, delta: '' },
+    { icon: 'truck', tint: 'teal', label: 'Total Jobs', value: String(jobs.value.length), sub: 'assigned to you', up: true, delta: '' },
+    { icon: 'star', tint: 'gold', label: 'Success Rate', value: `${successRate.value}%`, sub: 'deliveries completed', up: true, delta: '' },
+    { icon: 'heart', tint: 'rose', label: 'Rating', value: avgRating.value, sub: 'your rating', up: true, delta: '' },
   ]
 })
+
+const weekEarnings = totalEarnings
+
+const IN_TYPES = ['CREDIT', 'ESCROW_RELEASE', 'TOPUP', 'REFERRAL_REWARD', 'REFUND', 'COMMISSION']
+const recentTxns = computed(() =>
+  txns.value.slice(0, 5).map((t) => ({ id: t.id, order: t.id, status: 'Delivered', earnings: t.amount, bonus: 0, fee: 0, date: t.date })),
+)
+
+async function load() {
+  try {
+    rawJobs.value = (await logisticsService.myJobs()) || []
+    const wallets = (await walletService.getMyWallets()) || []
+    const w = wallets.find((x: any) => x.type === 'SELLER' && x.currency === 'GHS') || wallets.find((x: any) => x.type === 'SELLER')
+    riderBalance.value = Number(w?.balance || 0)
+    if (w?.id) {
+      const res = await walletService.getTransactions(w.id, { limit: 50 })
+      const items = Array.isArray(res) ? res : (res as any)?.items || []
+      const todayStr = new Date().toDateString()
+      txns.value = items.map((t: any) => ({
+        id: t.reference?.slice(-8) || t.id.slice(-8),
+        amount: Number(t.amount),
+        dir: IN_TYPES.includes(t.type) ? 'in' : 'out',
+        date: new Date(t.createdAt).toLocaleDateString(),
+        today: new Date(t.createdAt).toDateString() === todayStr,
+      }))
+    }
+  } catch { /* surfaced globally */ }
+}
+onMounted(load)
+
+function openJob() { router.push('/logistics/jobs') }
 
 /* ── Status label mapping ──────────────────────────────────── */
 const statusLabel: Record<string, string> = {
@@ -62,9 +116,6 @@ function statusBg(s: string) {
   }
   return map[s] ?? '#f1f5f9'
 }
-
-/* ── Top riders leaderboard ────────────────────────────────── */
-const topRiders = computed(() => [...riderStats].sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, 3))
 </script>
 
 <template>
@@ -148,7 +199,7 @@ const topRiders = computed(() => [...riderStats].sort((a, b) => (b.score ?? 0) -
             v-for="j in [...activeJobs, ...assignedJobs].slice(0, 6)"
             :key="j.id"
             class="ld-job-card"
-            @click="openJob(j as DeliveryJob)"
+            @click="openJob()"
           >
             <div class="ld-job-icon" :style="{ background: TINTS[j.tint][0], color: TINTS[j.tint][1] }">
               <AppIcon :name="j.icon" :size="20" />
@@ -239,36 +290,6 @@ const topRiders = computed(() => [...riderStats].sort((a, b) => (b.score ?? 0) -
           </button>
         </div>
 
-        <!-- Rider leaderboard -->
-        <div class="ld-section-card" style="padding:0">
-          <div class="ld-section-head" style="padding:16px 18px 12px">
-            <div>
-              <h3 class="ld-section-title">Top Riders</h3>
-              <p class="ld-section-sub">Performance today</p>
-            </div>
-            <button class="link" @click="router.push('/logistics/team')">View all →</button>
-          </div>
-
-          <div class="ld-leaderboard">
-            <div
-              v-for="(r, i) in topRiders"
-              :key="r.name"
-              class="ld-lb-row"
-            >
-              <div class="ld-lb-rank" :class="i === 0 ? 'gold' : i === 1 ? 'silver' : 'bronze'">{{ i + 1 }}</div>
-              <img :src="`https://i.pravatar.cc/80?img=${r.avatar}`" :alt="r.name" class="ld-lb-av" />
-              <div class="ld-lb-info">
-                <div class="ld-lb-name">{{ r.name }}</div>
-                <div class="ld-lb-meta">
-                  <span class="ld-lb-status-dot" :style="{ background: r.status === 'active' ? '#22c55e' : '#94a3b8' }" />
-                  {{ r.jobs_today }} jobs · ★ {{ r.rating }}
-                </div>
-              </div>
-              <div class="ld-lb-earnings">{{ fmt(r.earnings_today, { decimals: 0 }) }}</div>
-            </div>
-          </div>
-        </div>
-
       </div>
     </div>
 
@@ -295,19 +316,20 @@ const topRiders = computed(() => [...riderStats].sort((a, b) => (b.score ?? 0) -
           </tr>
         </thead>
         <tbody>
-          <tr v-for="t in logisticsTxns.slice(0, 5)" :key="t.id">
+          <tr v-for="t in recentTxns" :key="t.id">
             <td>
               <span class="ld-order-ref">#{{ t.order }}</span>
             </td>
             <td><AppBadge :status="t.status" /></td>
             <td class="right" style="font-weight:700;color:#15803d">+{{ fmt(t.earnings) }}</td>
-            <td class="right" style="color:#F59E0B;font-weight:600">{{ t.bonus ? '+' + fmt(t.bonus) : '—' }}</td>
-            <td class="right cell-mut">{{ fmt(t.fee) }}</td>
+            <td class="right" style="color:#F59E0B;font-weight:600">—</td>
+            <td class="right cell-mut">—</td>
             <td class="right" style="font-family:var(--font-head);font-weight:800;font-size:14px">
-              {{ fmt(t.earnings + t.bonus + t.fee) }}
+              {{ fmt(t.earnings) }}
             </td>
             <td class="cell-mut">{{ t.date }}</td>
           </tr>
+          <tr v-if="!recentTxns.length"><td colspan="7" style="text-align:center;color:var(--muted);padding:24px">No earnings yet</td></tr>
         </tbody>
       </table>
     </div>

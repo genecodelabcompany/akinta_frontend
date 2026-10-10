@@ -312,6 +312,47 @@ export const adminService = {
   // My permissions
   async getMyPermissions(): Promise<string[]> {
     const { data } = await api.get('/admin/me/permissions')
-    return data.data.permissions
+    return data.data.permissions ?? data.data
+  },
+
+  async dashboard() { return adminService.getDashboard() },
+  async sellers() { return adminService.getSellers() },
+  async orders() { return adminService.getOrders() },
+  async transactions() { return adminService.getTransactions() },
+  async disputes() { return adminService.getDisputes() },
+  async customers() { return adminService.getCustomers() },
+  async riders() { return adminService.getRiders() },
+  async products() { return adminService.getProducts() },
+  async logistics() { return adminService.getLogistics() },
+  async sourcing() { return adminService.getSourcing() },
+  async promotions() { return adminService.getPromotions() },
+  async subscriptions() { return adminService.getSubscriptions() },
+  async settings() { return adminService.getSettings() },
+  async tickets() { return adminService.getTickets() },
+  async audit() { return adminService.getAuditLogs() },
+  async analytics() { return adminService.getRevenueAnalytics() },
+  async staff() { return adminService.getStaff() },
+
+  /** Create / invite a seller account. Returns a temp password if none was given. */
+  async inviteSeller(payload: { email: string; firstName: string; lastName: string; phone?: string; password?: string }) {
+    const { data } = await api.post('/admin/sellers', payload)
+    return data.data
+  },
+
+  /** Approve / verify a store. */
+  async verifyStore(storeId: string) {
+    const { data } = await api.post(`/stores/${storeId}/verify`, {})
+    return data.data
+  },
+
+  /** Resolve a dispute (RESOLVED_BUYER → refund, RESOLVED_SELLER → release). */
+  async resolveDispute(disputeId: string, resolutionStatus: string, resolutionNotes: string) {
+    const { data } = await api.post(`/escrow/disputes/${disputeId}/resolve`, { resolutionStatus, resolutionNotes })
+    return data.data
+  },
+
+  async integrations() {
+    const { data } = await api.get('/admin/integrations')
+    return data.data
   },
 }

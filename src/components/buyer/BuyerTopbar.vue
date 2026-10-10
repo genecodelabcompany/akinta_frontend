@@ -6,6 +6,7 @@ import { CurrencyKey } from '@/composables/useCurrency'
 import { BuyerStoreKey, OpenBuyerCartKey } from '@/composables/buyerKeys'
 import { useAuth } from '@/composables/useAuth'
 import api from '@/services/api'
+import { notificationsService } from '@/services/notifications'
 import type { CurrencyCode } from '@/types'
 import AppIcon from '@/components/AppIcon.vue'
 
@@ -96,13 +97,16 @@ async function fetchNotifications() {
 
 async function markAllRead() {
   try {
-    await api.patch('/notifications/mark-all-read')
-  } catch { /* backend may not have this route yet — ignore */ }
+    await notificationsService.markAllRead()
+  } catch { /* ignore notification errors */ }
   notifications.value.forEach(n => n.read = true)
   unreadCount.value = 0
 }
 
-function handleNotifClick(n: typeof notifications.value[0]) {
+async function handleNotifClick(n: typeof notifications.value[0]) {
+  if (!n.read) {
+    try { await notificationsService.markRead(n.id) } catch { /* ignore notification errors */ }
+  }
   n.read = true
   unreadCount.value = notifications.value.filter(x => !x.read).length
   notifOpen.value = false
@@ -292,6 +296,11 @@ const TINT_BG: Record<string, [string, string]> = {
         </div>
       </Transition>
     </div>
+
+    <NotificationBell />
+
+    <!-- Profile -->
+    <ProfileMenu role-label="Customer" />
   </header>
 </template>
 

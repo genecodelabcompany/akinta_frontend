@@ -26,7 +26,7 @@ defineProps<{
     <div v-if="spark" style="margin-top:2px">
       <SparkLine :data="spark" :color="sparkColor ?? '#16A34A'" fill />
     </div>
-    <div v-if="delta != null" class="stat-foot">
+    <div v-if="delta" class="stat-foot">
       <span :class="up ? 'trend-up' : 'trend-down'">
         <AppIcon :name="up ? 'arrowUp' : 'arrowDown'" :size="14" />
       </span>

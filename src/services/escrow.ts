@@ -41,8 +41,18 @@ export const escrowService = {
     return data.data ?? []
   },
 
+  async myEscrow(): Promise<EscrowTxn[]> {
+    const { data } = await api.get('/escrow/me')
+    return data.data ?? []
+  },
+
   async getBuyerEscrow(): Promise<EscrowTxn[]> {
     const { data } = await api.get('/escrow/buyer')
+    return data.data ?? []
+  },
+
+  async allEscrow(): Promise<EscrowTxn[]> {
+    const { data } = await api.get('/escrow/admin')
     return data.data ?? []
   },
 
@@ -51,8 +61,23 @@ export const escrowService = {
     return data.data ?? data
   },
 
+  async release(orderId: string, notes?: string) {
+    const { data } = await api.post(`/escrow/${orderId}/release`, { notes })
+    return data.data ?? data
+  },
+
+  async refund(orderId: string, reason?: string) {
+    const { data } = await api.post(`/escrow/${orderId}/refund`, { reason })
+    return data.data ?? data
+  },
+
   async openDispute(payload: { orderId: string; reason: string; description: string; evidence?: string[] }): Promise<Dispute> {
     const { data } = await api.post('/escrow/disputes', payload)
-    return data.data
+    return data.data ?? data
+  },
+
+  async resolveDispute(disputeId: string, payload: { resolutionStatus: string; resolutionNotes: string }) {
+    const { data } = await api.post(`/escrow/disputes/${disputeId}/resolve`, payload)
+    return data.data ?? data
   },
 }

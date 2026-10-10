@@ -90,7 +90,7 @@ export const waCatalog = [
 export const navItems: NavItem[] = [
   { id: 'dashboard',   label: 'Dashboard',          icon: 'grid',     path: '/seller/dashboard' },
   { id: 'products',    label: 'Products',            icon: 'box',      path: '/seller/products' },
-  { id: 'orders',      label: 'Orders',              icon: 'bag',      path: '/seller/orders',      badge: '24' },
+  { id: 'orders',      label: 'Orders',              icon: 'bag',      path: '/seller/orders' },
   { id: 'customers',   label: 'Customers',           icon: 'users',    path: '/seller/customers' },
   { id: 'reviews',     label: 'Reviews',             icon: 'star',     path: '/seller/reviews' },
   { id: 'analytics',   label: 'Analytics',           icon: 'chart',    path: '/seller/analytics' },

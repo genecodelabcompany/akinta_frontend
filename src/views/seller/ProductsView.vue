@@ -67,8 +67,9 @@ onMounted(async () => {
     const store = await storesService.myStore()
     if (store?.id) {
       storeId.value = store.id
-      const res = await productsService.list(store.id)
-      productList.value = ((res.data ?? []) as ApiProduct[]).map(apiToDisplay)
+      const res = await productsService.listForStore(store.id)
+      const products = Array.isArray(res) ? res : res?.items ?? []
+      productList.value = (products as ApiProduct[]).map(apiToDisplay)
     } else {
       showStoreSetup.value = true
     }

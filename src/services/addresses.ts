@@ -42,4 +42,18 @@ export const addressService = {
   async remove(id: string): Promise<void> {
     await api.delete(`/addresses/${id}`)
   },
+
+  async mine(): Promise<Address[]> {
+    const { data } = await api.get('/addresses/me')
+    return data.data ?? []
+  },
+
+}
+
+export const addressesService = {
+  mine: addressService.mine,
+  create: addressService.create,
+  update: addressService.update,
+  setDefault: addressService.setDefault,
+  remove: addressService.remove,
 }

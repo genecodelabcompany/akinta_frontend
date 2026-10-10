@@ -1,4 +1,5 @@
 import axios, { type AxiosRequestConfig, type InternalAxiosRequestConfig } from 'axios'
+import { toast } from '@/composables/useToast'
 
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || 'http://localhost:3000/api/v1'
 
@@ -102,6 +103,18 @@ api.interceptors.response.use(
       }
     }
 
+    // Surface infrastructure-level failures globally (domain 4xx errors are left
+    // for callers / useAsyncData to handle). Tag so we never double-toast.
+    if (!error.response) {
+      toast.error('Network error — please check your connection')
+      ;(error as any).__toasted = true
+    } else if (error.response.status >= 500) {
+      toast.error('Server error — please try again shortly')
+      ;(error as any).__toasted = true
+    } else if (error.response.status === 403) {
+      toast.error('You don’t have permission to do that')
+      ;(error as any).__toasted = true
+    }
 
     return Promise.reject(error)
   },

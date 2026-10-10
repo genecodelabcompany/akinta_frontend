@@ -1,35 +1,63 @@
 <script setup lang="ts">
-import { ref, computed, inject } from 'vue'
+import { ref, computed, onMounted, inject } from 'vue'
 import { CurrencyKey } from '@/composables/useCurrency'
-import { logisticsTxns } from '@/data/logistics'
+import { walletService } from '@/services/wallet'
 import AppIcon from '@/components/AppIcon.vue'
 import AppBadge from '@/components/AppBadge.vue'
 import WithdrawalModal from '@/components/logistics/WithdrawalModal.vue'
 
-const currency      = inject(CurrencyKey)!
-const fmt           = computed(() => currency.fmt.value)
-const withdrawOpen  = ref(false)
-const period        = ref<'daily' | 'weekly' | 'monthly'>('weekly')
+const currency = inject(CurrencyKey)!
+const fmt = computed(() => currency.fmt.value)
+const withdrawOpen = ref(false)
+const period = ref<'daily' | 'weekly' | 'monthly'>('weekly')
 
-const todayEarnings  = computed(() =>
-  logisticsTxns.filter(t => t.date.includes('Today')).reduce((s, t) => s + t.earnings + t.bonus - Math.abs(t.fee), 0)
+const wallets = ref<any[]>([])
+const rawTxns = ref<any[]>([])
+const sellerWallet = computed(() => wallets.value.find((w) => w.type === 'SELLER' && w.currency === 'GHS') || wallets.value.find((w) => w.type === 'SELLER'))
+const balance = computed(() => Number(sellerWallet.value?.balance || 0))
+
+const IN_TYPES = ['CREDIT', 'ESCROW_RELEASE', 'TOPUP', 'REFERRAL_REWARD', 'REFUND', 'COMMISSION']
+const todayStr = new Date().toDateString()
+const logisticsTxns = computed(() =>
+  rawTxns.value.map((t) => ({
+    id: t.id,
+    order: t.reference?.slice(-8) || t.id.slice(-8),
+    status: IN_TYPES.includes(t.type) ? 'completed' : 'pending',
+    earnings: IN_TYPES.includes(t.type) ? Number(t.amount) : 0,
+    bonus: 0,
+    fee: IN_TYPES.includes(t.type) ? 0 : -Number(t.amount),
+    date: new Date(t.createdAt).toLocaleDateString(),
+    today: new Date(t.createdAt).toDateString() === todayStr,
+  })),
 )
-const totalEarnings  = computed(() => logisticsTxns.reduce((s, t) => s + t.earnings, 0))
-const totalBonuses   = computed(() => logisticsTxns.reduce((s, t) => s + t.bonus, 0))
-const totalFees      = computed(() => logisticsTxns.reduce((s, t) => s + Math.abs(t.fee), 0))
-const totalNet       = computed(() => totalEarnings.value + totalBonuses.value - totalFees.value)
-const completedJobs  = computed(() => logisticsTxns.filter(t => t.status === 'completed').length)
-const pendingEarnings = computed(() => logisticsTxns.filter(t => t.status === 'pending').reduce((s, t) => s + t.earnings, 0))
+
+const todayEarnings = computed(() => logisticsTxns.value.filter((t) => t.today).reduce((s, t) => s + t.earnings, 0))
+const totalEarnings = computed(() => logisticsTxns.value.reduce((s, t) => s + t.earnings, 0))
+const totalBonuses = computed(() => 0)
+const totalFees = computed(() => logisticsTxns.value.reduce((s, t) => s + Math.abs(t.fee), 0))
+const totalNet = computed(() => balance.value)
+const completedJobs = computed(() => logisticsTxns.value.filter((t) => t.status === 'completed').length)
+const pendingEarnings = computed(() => 0)
 
 const kpis = computed(() => {
   const f = fmt.value
   return [
-    { icon: 'dollar',  tint: 'green',  label: 'Today\'s Earnings',  value: f(todayEarnings.value, {decimals:0}), delta: '+12%',  up: true  },
-    { icon: 'check',   tint: 'blue',   label: 'Completed Jobs',      value: String(completedJobs.value),          delta: 'this week', up: true },
-    { icon: 'gift',    tint: 'gold',   label: 'Bonuses Earned',      value: f(totalBonuses.value, {decimals:0}),  delta: '+GH₵45', up: true },
-    { icon: 'wallet',  tint: 'violet', label: 'Pending Payout',      value: f(pendingEarnings.value, {decimals:0}), delta: '2 orders', up: true },
+    { icon: 'dollar', tint: 'green', label: "Today's Earnings", value: f(todayEarnings.value, { decimals: 0 }), delta: '', up: true },
+    { icon: 'check', tint: 'blue', label: 'Completed Jobs', value: String(completedJobs.value), delta: '', up: true },
+    { icon: 'wallet', tint: 'violet', label: 'Available Balance', value: f(balance.value, { decimals: 0 }), delta: '', up: true },
+    { icon: 'chart', tint: 'gold', label: 'Total Earned', value: f(totalEarnings.value, { decimals: 0 }), delta: '', up: true },
   ]
 })
+
+async function load() {
+  wallets.value = (await walletService.getMyWallets().catch(() => [])) || []
+  if (sellerWallet.value?.id) {
+    const res = await walletService.getTransactions(sellerWallet.value.id, { limit: 50 }).catch(() => [])
+    rawTxns.value = Array.isArray(res) ? res : (res as any)?.items || []
+  }
+}
+onMounted(load)
+function onWithdrawDone() { withdrawOpen.value = false; load() }
 </script>
 
 <template>
@@ -100,7 +128,7 @@ const kpis = computed(() => {
             <div class="ev-quick-stat ev-qs-today">
               <div class="ev-qs-label">Today</div>
               <div class="ev-qs-value">{{ fmt(todayEarnings, { decimals: 0 }) }}</div>
-              <div class="ev-qs-meta">{{ logisticsTxns.filter(t => t.date.includes('Today')).length }} deliveries</div>
+              <div class="ev-qs-meta">{{ logisticsTxns.filter(t => t.today).length }} deliveries</div>
             </div>
             <div class="ev-quick-stat ev-qs-pending">
               <div class="ev-qs-label">Pending</div>
@@ -189,7 +217,7 @@ const kpis = computed(() => {
       </div>
     </div>
 
-    <WithdrawalModal :open="withdrawOpen" @close="withdrawOpen = false" />
+    <WithdrawalModal :open="withdrawOpen" :balance="balance" @close="withdrawOpen = false" @done="onWithdrawDone" />
   </div>
 </template>
 

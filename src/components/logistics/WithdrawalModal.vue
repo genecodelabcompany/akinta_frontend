@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { ref, computed, inject } from 'vue'
 import { CurrencyKey } from '@/composables/useCurrency'
+import { walletService } from '@/services/wallet'
+import { apiErrorMessage } from '@/composables/useAsyncData'
+import { toast } from '@/composables/useToast'
 import AppIcon from '@/components/AppIcon.vue'
 
-defineProps<{ open: boolean }>()
-const emit = defineEmits<{ close: [] }>()
+const props = defineProps<{ open: boolean; balance?: number }>()
+const emit = defineEmits<{ close: []; done: [] }>()
 
 const currency = inject(CurrencyKey)!
 const fmt      = computed(() => currency.fmt.value)
@@ -16,20 +19,32 @@ const account  = ref('')
 const loading  = ref(false)
 
 const quick = [50, 100, 200, 500]
-const balance = 720.50
+const balance = computed(() => props.balance ?? 0)
 
 const methods = [
   { id: 'momo',  label: 'Mobile Money', icon: 'phone'  },
   { id: 'bank',  label: 'Bank Transfer', icon: 'landmark' },
-  { id: 'wallet',label: 'KINTA Wallet', icon: 'wallet' },
 ]
 
 async function withdraw() {
-  if (!amount.value || !account.value) return
+  const amt = Number(amount.value)
+  if (!amt || amt <= 0 || !account.value) return toast.error('Enter an amount and account')
+  if (amt > balance.value) return toast.error('Amount exceeds available balance')
   loading.value = true
-  await new Promise(r => setTimeout(r, 1100))
-  loading.value = false
-  step.value = 'success'
+  try {
+    await walletService.withdraw({
+      amount: amt,
+      currency: 'GHS',
+      method: method.value === 'bank' ? 'BANK' : 'MOMO',
+      bankDetails: { accountNumber: account.value, provider: method.value },
+    })
+    step.value = 'success'
+    emit('done')
+  } catch (e: any) {
+    toast.error(apiErrorMessage(e))
+  } finally {
+    loading.value = false
+  }
 }
 
 function reset() {

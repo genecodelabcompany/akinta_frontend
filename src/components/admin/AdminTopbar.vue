@@ -1,81 +1,27 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, inject } from 'vue'
+import { computed, inject } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { CURRENCIES } from '@/data'
 import { ROUTE_META } from '@/data/admin'
 import { CurrencyKey } from '@/composables/useCurrency'
-import { useAuth } from '@/composables/useAuth'
 import type { CurrencyCode } from '@/types'
 import AppIcon from '@/components/AppIcon.vue'
+import NotificationBell from '@/components/NotificationBell.vue'
+import ProfileMenu from '@/components/ProfileMenu.vue'
 
 defineEmits<{ menu: [] }>()
 
 const route    = useRoute()
-const router   = useRouter()
 const currency = inject(CurrencyKey)!
-const { session, logout: authLogout } = useAuth()
 
-const segment    = computed(() => route.path.split('/').slice(-1)[0] ?? 'dashboard')
-const meta       = computed(() => ROUTE_META[segment.value] ?? ['Dashboard', ''])
-const userName   = computed(() => session.value?.name   ?? 'Admin')
-const userEmail  = computed(() => session.value?.email  ?? '')
+const segment  = computed(() => route.path.split('/').slice(-1)[0] ?? 'dashboard')
+const meta     = computed(() => ROUTE_META[segment.value] ?? ['Dashboard', ''])
+const userName = computed(() => session.value?.name   ?? 'Admin')
 const userAvatar = computed(() => session.value?.avatar ?? 'https://i.pravatar.cc/80?img=8')
 
-// ── Search ─────────────────────────────────────────────────────────────────
-const searchQ = ref('')
-const SEARCH_ROUTES: Record<string, string> = {
-  seller: '/admin/sellers', customer: '/admin/customers', order: '/admin/orders',
-  dispute: '/admin/disputes', escrow: '/admin/escrow', transaction: '/admin/transactions',
-}
-function doSearch() {
-  if (!searchQ.value.trim()) return
-  const q = searchQ.value.toLowerCase()
-  const hit = Object.keys(SEARCH_ROUTES).find(k => q.includes(k))
-  router.push(hit ? SEARCH_ROUTES[hit] : '/admin/dashboard')
-  searchQ.value = ''
-}
-
-// ── Profile dropdown ──────────────────────────────────────────────────────
-const profileOpen = ref(false)
-const profileRef  = ref<HTMLElement | null>(null)
-function toggleProfile() { profileOpen.value = !profileOpen.value; notifOpen.value = false }
-async function logout() { profileOpen.value = false; await authLogout(); router.push('/login') }
-
-// ── Notifications ─────────────────────────────────────────────────────────
-const notifOpen = ref(false)
-const notifRef  = ref<HTMLElement | null>(null)
-function toggleNotif() { notifOpen.value = !notifOpen.value; profileOpen.value = false }
-
-const notifications = ref([
-  { id: 'n1', type: 'seller',  icon: 'users',   tint: 'blue',   title: 'New seller application',    body: 'Boss Wear GH applied for verified seller status',  time: '3 min ago',  read: false },
-  { id: 'n2', type: 'dispute', icon: 'shield',  tint: 'rose',   title: 'Dispute raised',             body: 'Order #KNT12338 — buyer claims item not received', time: '21 min ago', read: false },
-  { id: 'n3', type: 'txn',     icon: 'dollar',  tint: 'green',  title: 'Large transaction flagged',  body: 'GHS 12,400 single escrow hold by Selina Stores',  time: '1 hr ago',   read: false },
-  { id: 'n4', type: 'seller',  icon: 'check',   tint: 'teal',   title: 'Seller verified',            body: 'Top Notch Phones verification approved',           time: '2 hr ago',   read: false },
-  { id: 'n5', type: 'system',  icon: 'server',  tint: 'slate',  title: 'System alert',               body: 'Payment gateway latency spike — resolved at 14:22', time: 'Yesterday',  read: false },
-  { id: 'n6', type: 'txn',     icon: 'wallet',  tint: 'violet', title: 'Withdrawal processed',       body: 'Boss Wear GH withdrew GHS 4,800 via MoMo',         time: 'Yesterday',  read: true  },
-  { id: 'n7', type: 'dispute', icon: 'check',   tint: 'green',  title: 'Dispute resolved',           body: 'Dispute on #KNT12290 closed — refund issued',      time: '2 days ago', read: true  },
-  { id: 'n8', type: 'seller',  icon: 'users',   tint: 'gold',   title: 'New seller joined',          body: 'Manny Mart completed seller onboarding',           time: '2 days ago', read: true  },
-])
-
-const unreadCount = computed(() => notifications.value.filter(n => !n.read).length)
-function markAllRead() { notifications.value.forEach(n => n.read = true) }
-function handleNotifClick(n: typeof notifications.value[0]) {
-  n.read = true; notifOpen.value = false
-  if (n.type === 'seller')  router.push('/admin/sellers')
-  if (n.type === 'dispute') router.push('/admin/disputes')
-  if (n.type === 'txn')     router.push('/admin/transactions')
-}
-
-function handleOutside(e: MouseEvent) {
-  if (profileRef.value && !profileRef.value.contains(e.target as Node)) profileOpen.value = false
-  if (notifRef.value   && !notifRef.value.contains(e.target as Node))   notifOpen.value = false
-}
-onMounted(()  => document.addEventListener('mousedown', handleOutside))
-onUnmounted(() => document.removeEventListener('mousedown', handleOutside))
-
-const TINT_BG: Record<string, [string,string]> = {
-  blue:['#dbeafe','#1d4ed8'], rose:['#fce7f3','#be185d'], green:['#dcfce7','#15803d'],
-  gold:['#fef9c3','#92400e'], violet:['#ede9fe','#6d28d9'], teal:['#ccfbf1','#0f766e'], slate:['#f1f5f9','#475569'],
+async function logout() {
+  await authLogout()
+  router.push('/login')
 }
 </script>
 
@@ -105,67 +51,18 @@ const TINT_BG: Record<string, [string,string]> = {
         @click="currency.setCurrency(code as CurrencyCode)">{{ c.label }}</button>
     </div>
 
-    <!-- Bell -->
-    <div ref="notifRef" style="position:relative">
-      <button class="icon-btn" style="position:relative" @click="toggleNotif">
-        <AppIcon name="bell" />
-        <span v-if="unreadCount > 0" class="tb-badge tb-badge-red">{{ unreadCount }}</span>
-      </button>
-      <Transition name="pop">
-        <div v-if="notifOpen" class="tb-panel" style="width:340px;right:0;top:calc(100% + 10px)">
-          <div class="tb-panel-head">
-            <span class="tb-panel-title">Notifications</span>
-            <button v-if="unreadCount > 0" class="tb-link" @click="markAllRead">Mark all read</button>
-          </div>
-          <div style="max-height:360px;overflow-y:auto">
-            <button v-for="n in notifications" :key="n.id" class="notif-item" :class="{unread:!n.read}" @click="handleNotifClick(n)">
-              <div class="notif-icon" :style="{background:TINT_BG[n.tint]?.[0],color:TINT_BG[n.tint]?.[1]}">
-                <AppIcon :name="n.icon" :size="15" />
-              </div>
-              <div class="notif-body">
-                <div class="notif-title">{{ n.title }}</div>
-                <div class="notif-text">{{ n.body }}</div>
-                <div class="notif-time">{{ n.time }}</div>
-              </div>
-              <span v-if="!n.read" class="notif-dot" />
-            </button>
-          </div>
-          <div class="tb-panel-foot">
-            <button class="tb-link" @click="notifOpen=false;router.push('/admin/dashboard')">Go to dashboard →</button>
-          </div>
-        </div>
-      </Transition>
-    </div>
+    <button class="icon-btn">
+      <AppIcon name="bell" />
+      <span class="dot">8</span>
+    </button>
 
-    <!-- Profile -->
-    <div ref="profileRef" style="position:relative">
-      <div class="profile-chip" @click="toggleProfile">
-        <img class="av" :src="userAvatar" :alt="userName" />
-        <div>
-          <div class="nm">{{ userName }}</div>
-          <div class="rl">Super Admin</div>
-        </div>
-        <AppIcon name="chevDown" :size="16" :style="{color:'var(--muted)',transform:profileOpen?'rotate(180deg)':'',transition:'transform .2s'}" />
+    <div class="profile-chip" @click="logout" title="Click to logout">
+      <img class="av" :src="userAvatar" :alt="userName" />
+      <div>
+        <div class="nm">{{ userName }}</div>
+        <div class="rl">Super Admin</div>
       </div>
-      <Transition name="pop">
-        <div v-if="profileOpen" class="tb-panel prof-panel">
-          <div class="prof-head">
-            <img class="prof-av" :src="userAvatar" :alt="userName" />
-            <div>
-              <div class="prof-name">{{ userName }}</div>
-              <div class="prof-email">{{ userEmail }}</div>
-              <span class="prof-badge" style="background:#fef3c7;color:#92400e">Super Admin</span>
-            </div>
-          </div>
-          <div class="tb-divider" />
-          <button class="prof-item" @click="profileOpen=false;router.push('/admin/dashboard')"><AppIcon name="home" :size="15" /><span>Dashboard</span></button>
-          <button class="prof-item" @click="profileOpen=false;router.push('/admin/sellers')"><AppIcon name="users" :size="15" /><span>Sellers</span></button>
-          <button class="prof-item" @click="profileOpen=false;router.push('/admin/analytics')"><AppIcon name="chart" :size="15" /><span>Analytics</span></button>
-          <button class="prof-item" @click="profileOpen=false;router.push('/admin/settings')"><AppIcon name="settings" :size="15" /><span>Settings</span></button>
-          <div class="tb-divider" />
-          <button class="prof-item prof-logout" @click="logout"><AppIcon name="x" :size="15" /><span>Sign out</span></button>
-        </div>
-      </Transition>
+      <AppIcon name="chevDown" :size="16" style="color:var(--muted)" />
     </div>
   </header>
 </template>

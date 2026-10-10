@@ -1,356 +1,235 @@
 <script setup lang="ts">
-import { ref, computed, inject, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, inject } from 'vue'
 import { CurrencyKey } from '@/composables/useCurrency'
-import { adminService, type AdminSeller } from '@/services/admin'
 import { TINTS } from '@/data'
+import { adminService } from '@/services/admin'
+import { apiErrorMessage } from '@/composables/useAsyncData'
+import { toast } from '@/composables/useToast'
 import StatCard from '@/components/StatCard.vue'
 import AppBadge from '@/components/AppBadge.vue'
 import AppIcon from '@/components/AppIcon.vue'
 
 const currency = inject(CurrencyKey)!
-const fmt      = computed(() => currency.fmt.value)
-
-const loading = ref(true)
-const error   = ref('')
+const fmt = computed(() => currency.fmt.value)
 
 const search = ref('')
-const tab    = ref('All')
-const tabs   = ['All','Active','Pending','Suspended']
+const tab = ref('All')
+const tabs = ['All', 'Active', 'Pending', 'Suspended']
+const raw = ref<any[]>([])
+const loading = ref(false)
+const busy = ref<string | null>(null)
 
-const sellers = ref<AdminSeller[]>([])
+const TINTLIST = ['green', 'blue', 'gold', 'violet', 'rose', 'teal', 'slate']
+function tintFor(id: string) { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return TINTLIST[h % TINTLIST.length] }
+
+const sellers = computed(() =>
+  raw.value.map((s) => ({
+    id: s.store?.id || null,
+    name: s.store?.name || s.businessName || `${s.user?.firstName ?? ''} ${s.user?.lastName ?? ''}`.trim(),
+    cat: s.businessType || '—',
+    plan: s.tier || 'STANDARD',
+    orders: s.totalOrders || 0,
+    rating: Number(s.store?.isVerified ? 5 : 0),
+    joined: s.user?.createdAt ? new Date(s.user.createdAt).toLocaleDateString() : '—',
+    status: s.store ? String(s.store.status).toLowerCase() : s.isApproved ? 'active' : 'pending',
+    rev: Number(s.totalRevenue || 0),
+    tint: tintFor(s.id),
+  })),
+)
 
 const list = computed(() => {
-  let r = sellers.value
-  if (tab.value === 'Active') r = r.filter(s => s.isApproved && s.user.isActive)
-  else if (tab.value === 'Pending') r = r.filter(s => !s.isApproved)
-  else if (tab.value === 'Suspended') r = r.filter(s => !s.user.isActive)
-  if (search.value) r = r.filter(s =>
-    (s.store?.name || s.businessName || '').toLowerCase().includes(search.value.toLowerCase()) ||
-    s.user.email.toLowerCase().includes(search.value.toLowerCase())
-  )
+  let r = tab.value === 'All' ? sellers.value : sellers.value.filter((s) => s.status === tab.value.toLowerCase())
+  if (search.value) r = r.filter((s) => s.name.toLowerCase().includes(search.value.toLowerCase()))
   return r
 })
 
-const stats = computed(() => ({
+const counts = computed(() => ({
   total: sellers.value.length,
-  active: sellers.value.filter(s => s.isApproved && s.user.isActive).length,
-  pending: sellers.value.filter(s => !s.isApproved).length,
-  suspended: sellers.value.filter(s => !s.user.isActive).length,
+  active: sellers.value.filter((s) => s.status === 'active').length,
+  pending: sellers.value.filter((s) => s.status === 'pending').length,
+  suspended: sellers.value.filter((s) => s.status === 'suspended').length,
 }))
-
-async function approve(seller: AdminSeller) {
-  try {
-    await api.patch(`/admin/sellers/${seller.id}/approve`)
-    seller.isApproved = true
-  } catch (e: any) {
-    alert(e?.response?.data?.message || 'Failed to approve seller')
-  }
-}
-
-async function suspend(seller: AdminSeller) {
-  try {
-    await api.patch(`/admin/sellers/${seller.id}/suspend`)
-    seller.user.isActive = false
-  } catch (e: any) {
-    alert(e?.response?.data?.message || 'Failed to suspend seller')
-  }
-}
-
-async function reinstate(seller: AdminSeller) {
-  try {
-    await api.patch(`/admin/sellers/${seller.id}/reinstate`)
-    seller.user.isActive = true
-    seller.isApproved = true
-  } catch (e: any) {
-    alert(e?.response?.data?.message || 'Failed to reinstate seller')
-  }
-}
-
-import api from '@/services/api'
 
 async function load() {
   loading.value = true
-  error.value = ''
   try {
-    sellers.value = await adminService.getSellers()
+    raw.value = (await adminService.sellers()) || []
   } catch (e: any) {
-    error.value = e?.response?.data?.message || e?.message || 'Failed to load sellers'
+    toast.error(apiErrorMessage(e))
   } finally {
     loading.value = false
   }
 }
-
 onMounted(load)
 
-const planTint: Record<string, string> = { Pro: 'green', Starter: 'blue', Free: 'slate', Enterprise: 'gold' }
+async function approve(storeId: string | null) {
+  if (!storeId) return toast.error('This seller has no store to approve yet')
+  busy.value = storeId
+  try {
+    await adminService.verifyStore(storeId)
+    toast.success('Store approved & verified')
+    await load()
+  } catch (e: any) {
+    toast.error(apiErrorMessage(e))
+  } finally {
+    busy.value = null
+  }
+}
 
-// ── Invite seller ─────────────────────────────────────────────────────────
-const showInvite  = ref(false)
-const inviteEmail = ref('')
-const inviteName  = ref('')
-const inviting    = ref(false)
-const inviteDone  = ref(false)
+const planTint: Record<string, string> = { PRO: 'green', STARTER: 'blue', FREE: 'slate', STANDARD: 'slate', ENTERPRISE: 'gold' }
+function planTintOf(p: string) { return planTint[p] || 'slate' }
 
-async function sendInvite() {
-  if (!inviteEmail.value.trim() || inviting.value) return
+/* ── Invite seller ─────────────────────────────────────────── */
+const showInvite = ref(false)
+const inviting = ref(false)
+const invite = reactive({ firstName: '', lastName: '', email: '', phone: '', password: '' })
+const inviteResult = ref<{ email: string; tempPassword?: string } | null>(null)
+
+function openInvite() {
+  Object.assign(invite, { firstName: '', lastName: '', email: '', phone: '', password: '' })
+  inviteResult.value = null
+  showInvite.value = true
+}
+
+async function submitInvite() {
+  if (!invite.firstName.trim() || !invite.lastName.trim() || !invite.email.trim()) {
+    return toast.error('First name, last name and email are required')
+  }
   inviting.value = true
   try {
-    await api.post('/admin/sellers/invite', { email: inviteEmail.value, name: inviteName.value })
-    inviteDone.value = true
-    await new Promise(r => setTimeout(r, 1400))
-    showInvite.value = false
-    inviteDone.value = false
-    inviteEmail.value = ''
-    inviteName.value  = ''
+    const res = await adminService.inviteSeller({
+      firstName: invite.firstName.trim(),
+      lastName: invite.lastName.trim(),
+      email: invite.email.trim(),
+      phone: invite.phone || undefined,
+      password: invite.password || undefined,
+    })
+    inviteResult.value = { email: invite.email.trim(), tempPassword: res?.tempPassword }
+    toast.success('Seller account created')
+    await load()
   } catch (e: any) {
-    alert(e?.response?.data?.message || 'Failed to send invite')
+    toast.error(apiErrorMessage(e))
   } finally {
     inviting.value = false
   }
 }
-function closeInvite() { if (!inviting.value) showInvite.value = false }
-
-// ── Seller detail drawer ───────────────────────────────────────────────────
-const selectedSeller = ref<AdminSeller | null>(null)
 </script>
 
 <template>
   <div class="view-anim">
-
-    <!-- Loading -->
-    <div v-if="loading" class="center" style="padding:80px 0;flex-direction:column;gap:16px">
-      <div class="spinner" />
-      <p class="muted">Loading sellers…</p>
+    <div class="between" style="margin-bottom:20px">
+      <p class="muted" style="margin:0;font-weight:500;font-size:13.5px">Manage every business on KINTA</p>
+      <button class="btn btn-primary" @click="openInvite"><AppIcon name="plus" :size="16" /> Invite seller</button>
     </div>
 
-    <!-- Error -->
-    <div v-else-if="error" class="center" style="padding:80px 0;flex-direction:column;gap:16px">
-      <AppIcon name="x" :size="40" style="color:#dc2626" />
-      <h3 style="margin:0">Failed to load sellers</h3>
-      <p class="muted">{{ error }}</p>
-      <button class="btn btn-primary" @click="load">Retry</button>
+    <div class="grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:var(--gap)">
+      <StatCard icon="bag"    tint="green"  label="Total sellers"    :value="String(counts.total)"     delta="" :up="true" />
+      <StatCard icon="check"  tint="blue"   label="Active"           :value="String(counts.active)"    delta="" :up="true" />
+      <StatCard icon="clock"  tint="gold"   label="Pending approval" :value="String(counts.pending)"   delta="" :up="true" />
+      <StatCard icon="x"      tint="rose"   label="Suspended"        :value="String(counts.suspended)" delta="" :up="false" />
     </div>
 
-    <template v-else>
-      <div class="between" style="margin-bottom:20px">
-        <p class="muted" style="margin:0;font-weight:500;font-size:13.5px">Manage every business on KINTA</p>
-        <button class="btn btn-primary" @click="showInvite = true"><AppIcon name="plus" :size="16" /> Invite seller</button>
+    <div class="between" style="margin-bottom:16px;flex-wrap:wrap;gap:12px">
+      <div class="seg">
+        <button v-for="t in tabs" :key="t" :class="tab===t?'on':''" @click="tab=t">{{ t }}</button>
       </div>
-
-      <div class="grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:var(--gap)">
-        <StatCard icon="bag"    tint="green"  label="Total sellers"    :value="String(stats.total)"   delta="—"  :up="true" />
-        <StatCard icon="check"  tint="blue"   label="Active"           :value="String(stats.active)"  delta="—"  :up="true" />
-        <StatCard icon="clock"  tint="gold"   label="Pending approval" :value="String(stats.pending)" delta="—"  :up="true" />
-        <StatCard icon="x"      tint="rose"   label="Suspended"        :value="String(stats.suspended)" delta="—" :up="false" />
+      <div class="search">
+        <AppIcon name="search" :size="17" />
+        <input v-model="search" placeholder="Search sellers…" />
       </div>
+    </div>
 
-      <div class="between" style="margin-bottom:16px;flex-wrap:wrap;gap:12px">
-        <div class="seg">
-          <button v-for="t in tabs" :key="t" :class="tab===t?'on':''" @click="tab=t">{{ t }}</button>
-        </div>
-        <div class="search">
-          <AppIcon name="search" :size="17" />
-          <input v-model="search" placeholder="Search sellers…" />
-        </div>
-      </div>
-
-      <div class="card card-pad">
-        <table class="tbl">
-          <thead>
-            <tr>
-              <th>Store</th><th>Category</th><th>Plan</th>
-              <th>Orders</th><th>Rating</th><th>Joined</th>
-              <th>Status</th><th class="right">Revenue</th><th class="right">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="s in list" :key="s.id">
-              <td>
-                <div class="prod-cell">
-                  <div :style="{width:'38px',height:'38px',borderRadius:'11px',background:TINTS.green[0],color:TINTS.green[1],display:'grid',placeItems:'center',fontWeight:700,fontSize:'12px',flex:'0 0 38px'}">
-                    {{ (s.store?.name || s.businessName || '?').split(' ').map((w:string)=>w[0]).slice(0,2).join('') }}
-                  </div>
-                  <div>
-                    <div class="cell-strong">{{ s.store?.name || s.businessName || 'Unnamed' }}</div>
-                    <div class="cell-mut">{{ s.user.email }}</div>
-                  </div>
+    <div class="card card-pad">
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th>Store</th><th>Category</th><th>Plan</th>
+            <th>Orders</th><th>Rating</th><th>Joined</th>
+            <th>Status</th><th class="right">Revenue</th><th class="right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="(s, i) in list" :key="s.id || i">
+            <td>
+              <div class="prod-cell">
+                <div :style="{width:'38px',height:'38px',borderRadius:'11px',background:TINTS[s.tint][0],color:TINTS[s.tint][1],display:'grid',placeItems:'center',fontWeight:700,fontSize:'12px',flex:'0 0 38px'}">
+                  {{ s.name.split(' ').map((w:string)=>w[0]).slice(0,2).join('') }}
                 </div>
-              </td>
-              <td>—</td>
-              <td>
-                <span class="badge no-dot" :style="{background:TINTS.green[0],color:TINTS.green[1]}">{{ s.isApproved ? 'Active' : 'Pending' }}</span>
-              </td>
-              <td>—</td>
-              <td>—</td>
-              <td class="muted">{{ new Date(s.createdAt).toLocaleDateString() }}</td>
-              <td><AppBadge :status="s.isApproved && s.user.isActive ? 'active' : !s.isApproved ? 'pending' : 'suspended'" /></td>
-              <td class="right cell-strong">—</td>
-              <td class="right">
-                <div class="center" style="gap:6px;justify-content:flex-end">
-                  <button v-if="!s.isApproved" class="btn btn-primary btn-sm" @click="approve(s)">
-                    <AppIcon name="check" :size="13" /> Approve
-                  </button>
-                  <button v-if="s.isApproved && s.user.isActive" class="btn btn-ghost btn-sm" style="color:var(--danger)" @click="suspend(s)">
-                    Suspend
-                  </button>
-                  <button v-if="!s.user.isActive" class="btn btn-primary btn-sm" @click="reinstate(s)">
-                    Reinstate
-                  </button>
-                  <button class="icon-btn" style="width:34px;height:34px" title="View profile" @click="selectedSeller = s">
-                    <AppIcon name="eye" :size="15" />
-                  </button>
+                <div>
+                  <div class="cell-strong">{{ s.name }}</div>
+                  <div class="cell-mut">{{ s.orders.toLocaleString() }} orders</div>
                 </div>
-              </td>
-            </tr>
-            <tr v-if="list.length === 0">
-              <td colspan="9" style="text-align:center;padding:40px;color:var(--muted)">No sellers found.</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <!-- ── Invite Seller Modal ───────────────────────────────────────────── -->
-      <Teleport to="body">
-        <template v-if="showInvite">
-          <div class="modal-scrim" @click="closeInvite" />
-          <div class="modal-wrap">
-            <div class="modal-card" style="max-width:400px;width:100%">
-
-              <div v-if="inviteDone" style="display:flex;flex-direction:column;align-items:center;text-align:center;padding:20px 12px 8px;gap:12px">
-                <div style="width:62px;height:62px;border-radius:50%;background:var(--accent);display:grid;place-items:center;box-shadow:0 8px 24px rgba(22,163,74,.3)">
-                  <AppIcon name="check" :size="28" style="color:#fff" />
-                </div>
-                <h3 style="margin:0;font-size:19px;font-weight:900;color:var(--ink)">Invite sent!</h3>
-                <p class="muted" style="margin:0;font-size:13.5px">
-                  An invitation email has been sent to <strong>{{ inviteEmail }}</strong>.
-                </p>
               </div>
+            </td>
+            <td>{{ s.cat }}</td>
+            <td>
+              <span class="badge no-dot" :style="{background:TINTS[planTintOf(s.plan)][0],color:TINTS[planTintOf(s.plan)][1]}">{{ s.plan }}</span>
+            </td>
+            <td>{{ s.orders.toLocaleString() }}</td>
+            <td>
+              <div class="center" style="gap:4px">
+                <AppIcon name="star" :size="13" style="color:#F59E0B" />
+                {{ s.rating }}
+              </div>
+            </td>
+            <td class="muted">{{ s.joined }}</td>
+            <td><AppBadge :status="s.status" /></td>
+            <td class="right cell-strong">{{ fmt(s.rev, {decimals:0}) }}</td>
+            <td class="right">
+              <div class="center" style="gap:6px;justify-content:flex-end">
+                <button v-if="s.status!=='active'" class="btn btn-primary btn-sm" :disabled="busy===s.id" @click="approve(s.id)">
+                  <AppIcon name="check" :size="13" /> Approve
+                </button>
+                <span v-else class="muted" style="font-size:12.5px">Verified</span>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
 
-              <template v-else>
-                <div class="between" style="margin-bottom:20px">
-                  <h3 style="margin:0;font-size:17px;font-weight:800;color:var(--ink)">Invite a seller</h3>
-                  <button class="icon-btn" @click="closeInvite"><AppIcon name="x" /></button>
-                </div>
-
-                <div style="display:flex;flex-direction:column;gap:14px">
-                  <div>
-                    <label class="form-label">Business / Contact name</label>
-                    <input v-model="inviteName" class="form-input" placeholder="e.g. Selina Stores" />
-                  </div>
-                  <div>
-                    <label class="form-label">Email address *</label>
-                    <input v-model="inviteEmail" type="email" class="form-input" placeholder="seller@example.com" />
-                  </div>
-                  <div style="padding:11px 14px;background:var(--green-50);border-radius:10px;font-size:12.5px;color:var(--muted);display:flex;align-items:flex-start;gap:8px">
-                    <AppIcon name="mail" :size="14" style="color:var(--accent);flex:0 0 14px;margin-top:1px" />
-                    <span>They'll receive a KINTA invite link with a 30-day free trial of the Pro plan.</span>
-                  </div>
-                </div>
-
-                <div class="between" style="margin-top:20px;gap:10px">
-                  <button class="btn btn-ghost" @click="closeInvite">Cancel</button>
-                  <button
-                    class="btn btn-primary"
-                    :disabled="!inviteEmail.trim() || inviting"
-                    @click="sendInvite"
-                  >
-                    <AppIcon v-if="inviting" name="sparkles" :size="15" />
-                    <AppIcon v-else name="mail" :size="15" />
-                    {{ inviting ? 'Sending…' : 'Send invite' }}
-                  </button>
-                </div>
-              </template>
-
-            </div>
+    <!-- Invite seller modal -->
+    <Teleport to="body">
+    <div v-if="showInvite" class="sv-overlay" @click.self="showInvite = false">
+      <div class="sv-modal">
+        <template v-if="!inviteResult">
+          <h3 style="margin:0 0 4px">Invite seller</h3>
+          <p class="muted" style="margin:0 0 16px;font-size:13px">Create a seller account. Leave the password blank to auto-generate a temporary one.</p>
+          <div style="display:flex;gap:12px">
+            <div class="sv-fg" style="flex:1"><label>First name</label><input v-model="invite.firstName" class="form-input" /></div>
+            <div class="sv-fg" style="flex:1"><label>Last name</label><input v-model="invite.lastName" class="form-input" /></div>
+          </div>
+          <div class="sv-fg"><label>Email</label><input v-model="invite.email" type="email" class="form-input" placeholder="seller@example.com" /></div>
+          <div class="sv-fg"><label>Phone (optional)</label><input v-model="invite.phone" class="form-input" placeholder="+233…" /></div>
+          <div class="sv-fg"><label>Password (optional)</label><input v-model="invite.password" class="form-input" placeholder="Auto-generated if blank" /></div>
+          <div class="center" style="gap:10px;justify-content:flex-end;margin-top:8px">
+            <button class="btn btn-ghost" @click="showInvite = false">Cancel</button>
+            <button class="btn btn-primary" :disabled="inviting" @click="submitInvite">{{ inviting ? 'Creating…' : 'Create seller' }}</button>
           </div>
         </template>
-      </Teleport>
-
-      <!-- ── Seller Detail Drawer ──────────────────────────────────────────── -->
-      <Teleport to="body">
-        <div v-if="selectedSeller" class="drawer-scrim open" @click="selectedSeller = null" />
-        <div v-if="selectedSeller" class="drawer open" style="width:360px">
-          <div class="drawer-head">
-            <h3>Seller profile</h3>
-            <button class="icon-btn" @click="selectedSeller = null"><AppIcon name="x" /></button>
+        <template v-else>
+          <h3 style="margin:0 0 10px">✅ Seller created</h3>
+          <p class="muted" style="margin:0 0 12px;font-size:13.5px">Share these credentials with the seller:</p>
+          <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:12px 14px;font-size:14px">
+            <div><strong>Email:</strong> {{ inviteResult.email }}</div>
+            <div v-if="inviteResult.tempPassword" style="margin-top:6px"><strong>Temp password:</strong> <code>{{ inviteResult.tempPassword }}</code></div>
+            <div v-else style="margin-top:6px" class="muted">Password: (as you set it)</div>
           </div>
-          <div class="drawer-body" style="padding:24px">
-            <div style="text-align:center;margin-bottom:24px">
-              <div :style="{width:'72px',height:'72px',borderRadius:'18px',background:TINTS.green[0],color:TINTS.green[1],display:'grid',placeItems:'center',fontWeight:900,fontSize:'22px',margin:'0 auto 12px',fontFamily:'var(--font-head)'}">
-                {{ (selectedSeller.store?.name || selectedSeller.businessName || '?').split(' ').map((w:string) => w[0]).slice(0,2).join('') }}
-              </div>
-              <div style="font-size:18px;font-weight:800;color:var(--ink)">{{ selectedSeller.store?.name || selectedSeller.businessName || 'Unnamed' }}</div>
-              <div style="font-size:13px;color:var(--muted);margin:4px 0 8px">{{ selectedSeller.user.email }}</div>
-              <AppBadge :status="selectedSeller.isApproved && selectedSeller.user.isActive ? 'active' : !selectedSeller.isApproved ? 'pending' : 'suspended'" />
-            </div>
-
-            <div style="display:flex;flex-direction:column;gap:10px">
-              <div class="between" style="padding:12px;background:var(--surface-2);border-radius:10px">
-                <span class="muted">KYC Status</span>
-                <span class="cell-strong">{{ selectedSeller.kycStatus || '—' }}</span>
-              </div>
-              <div class="between" style="padding:12px;background:var(--surface-2);border-radius:10px">
-                <span class="muted">Joined</span>
-                <span class="cell-strong">{{ new Date(selectedSeller.createdAt).toLocaleDateString() }}</span>
-              </div>
-            </div>
-
-            <!-- KYC Documents -->
-            <template v-if="selectedSeller.kycDocuments">
-              <div style="margin-top:20px">
-                <h4 style="font-size:13px;font-weight:700;color:var(--ink);margin:0 0 10px">KYC Documents</h4>
-                <div style="display:flex;flex-direction:column;gap:8px">
-                  <div v-if="selectedSeller.kycDocuments.idType" class="between" style="padding:10px 12px;background:var(--surface-2);border-radius:8px">
-                    <span class="muted" style="font-size:12.5px">ID Type</span>
-                    <span class="cell-strong" style="font-size:12.5px;text-transform:capitalize">{{ selectedSeller.kycDocuments.idType }}</span>
-                  </div>
-                  <div v-if="selectedSeller.kycDocuments.idNumber" class="between" style="padding:10px 12px;background:var(--surface-2);border-radius:8px">
-                    <span class="muted" style="font-size:12.5px">ID Number</span>
-                    <span class="cell-strong" style="font-size:12.5px">{{ selectedSeller.kycDocuments.idNumber }}</span>
-                  </div>
-                  <div v-if="selectedSeller.kycDocuments.tin" class="between" style="padding:10px 12px;background:var(--surface-2);border-radius:8px">
-                    <span class="muted" style="font-size:12.5px">TIN</span>
-                    <span class="cell-strong" style="font-size:12.5px">{{ selectedSeller.kycDocuments.tin }}</span>
-                  </div>
-                  <div v-if="selectedSeller.kycDocuments.regNumber" class="between" style="padding:10px 12px;background:var(--surface-2);border-radius:8px">
-                    <span class="muted" style="font-size:12.5px">Reg Number</span>
-                    <span class="cell-strong" style="font-size:12.5px">{{ selectedSeller.kycDocuments.regNumber }}</span>
-                  </div>
-                  <div v-if="selectedSeller.kycDocuments.documentUrl" class="between" style="padding:10px 12px;background:var(--surface-2);border-radius:8px">
-                    <span class="muted" style="font-size:12.5px">Document</span>
-                    <a :href="selectedSeller.kycDocuments.documentUrl" target="_blank" rel="noopener" style="font-size:12.5px;color:var(--accent);text-decoration:underline;display:flex;align-items:center;gap:4px">
-                      <AppIcon name="external-link" :size="13" /> View
-                    </a>
-                  </div>
-                  <div v-if="selectedSeller.kycDocuments.submittedAt" class="between" style="padding:10px 12px;background:var(--surface-2);border-radius:8px">
-                    <span class="muted" style="font-size:12.5px">Submitted</span>
-                    <span class="cell-strong" style="font-size:12.5px">{{ new Date(selectedSeller.kycDocuments.submittedAt).toLocaleDateString() }}</span>
-                  </div>
-                </div>
-              </div>
-            </template>
-
-
-            <div style="display:flex;flex-direction:column;gap:8px;margin-top:24px">
-              <button v-if="!selectedSeller.isApproved" class="btn btn-primary" style="width:100%;justify-content:center" @click="approve(selectedSeller)">
-                <AppIcon name="check" :size="15" /> Approve seller
-              </button>
-              <button v-if="selectedSeller.isApproved && selectedSeller.user.isActive" class="btn btn-ghost" style="width:100%;justify-content:center;color:#dc2626;border-color:#fecaca" @click="suspend(selectedSeller)">
-                Suspend seller
-              </button>
-              <button v-if="!selectedSeller.user.isActive" class="btn btn-primary" style="width:100%;justify-content:center" @click="reinstate(selectedSeller)">
-                Reinstate seller
-              </button>
-              <button class="btn btn-ghost" style="width:100%;justify-content:center" @click="selectedSeller = null">Close</button>
-            </div>
+          <div class="center" style="gap:10px;justify-content:flex-end;margin-top:16px">
+            <button class="btn btn-ghost" @click="openInvite">Add another</button>
+            <button class="btn btn-primary" @click="showInvite = false">Done</button>
           </div>
-        </div>
-      </Teleport>
-    </template>
+        </template>
+      </div>
+    </div>
+    </Teleport>
   </div>
 </template>
 
 <style scoped>
-.spinner { width: 36px; height: 36px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg) } }
+.sv-overlay { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: grid; place-items: center; z-index: 1000; padding: 20px; }
+.sv-modal { background: #fff; border-radius: 16px; padding: 24px; width: 100%; max-width: 460px; box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+.sv-fg { margin-bottom: 14px; display: flex; flex-direction: column; gap: 6px; }
+.sv-fg label { font-size: 13px; font-weight: 600; color: var(--ink-2, #475569); }
+.form-input { width: 100%; padding: 11px 13px; border: 1px solid var(--border); border-radius: 10px; font-family: inherit; font-size: 14px; color: var(--ink); outline: none; box-sizing: border-box; }
 </style>

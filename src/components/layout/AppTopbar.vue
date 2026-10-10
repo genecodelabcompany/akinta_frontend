@@ -5,6 +5,7 @@ import { CURRENCIES } from '@/data'
 import { CurrencyKey } from '@/composables/useCurrency'
 import { useAuth } from '@/composables/useAuth'
 import api from '@/services/api'
+import { notificationsService } from '@/services/notifications'
 import type { CurrencyCode } from '@/types'
 import AppIcon from '@/components/AppIcon.vue'
 
@@ -92,11 +93,14 @@ async function fetchNotifications() {
 }
 
 async function markAllRead() {
-  try { await api.patch('/notifications/mark-all-read') } catch { /* ignore */ }
+  try { await notificationsService.markAllRead() } catch { /* ignore */ }
   notifications.value.forEach(n => n.read = true); unreadCount.value = 0
 }
 
-function handleNotifClick(n: typeof notifications.value[0]) {
+async function handleNotifClick(n: typeof notifications.value[0]) {
+  if (!n.read) {
+    try { await notificationsService.markRead(n.id) } catch { /* ignore */ }
+  }
   n.read = true
   unreadCount.value = notifications.value.filter(x => !x.read).length
   notifOpen.value = false
@@ -208,6 +212,10 @@ const TINT_BG: Record<string, [string,string]> = {
         </div>
       </Transition>
     </div>
+
+    <NotificationBell />
+
+    <ProfileMenu />
   </header>
 </template>
 

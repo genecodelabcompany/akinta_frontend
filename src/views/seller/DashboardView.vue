@@ -60,9 +60,10 @@ onMounted(async () => {
     if (storeRes.status === 'fulfilled' && storeRes.value?.id) {
       storeId.value = storeRes.value.id
       // Load top products
-      const prodRes = await productsService.list(storeRes.value.id, { limit: 5 }).catch(() => null)
-      if (prodRes?.data?.length) {
-        topProducts.value = prodRes.data.slice(0, 5).map((p: any) => ({
+      const prodRes = await productsService.listForStore(storeRes.value.id, { limit: 5 }).catch(() => null)
+      const products = Array.isArray(prodRes) ? prodRes : prodRes?.items ?? []
+      if (products.length) {
+        topProducts.value = products.slice(0, 5).map((p: any) => ({
           id: p.id, name: p.name,
           sold: p.salesCount ?? 0,
           revenue: Number(p.basePrice) * (p.salesCount ?? 0),

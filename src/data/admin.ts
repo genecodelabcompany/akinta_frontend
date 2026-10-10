@@ -81,16 +81,16 @@ export const revenueSources: RevenueSource[] = [
 
 export const adminNavItems: NavItem[] = [
   { id: 'dashboard',    label: 'Dashboard',         icon: 'grid',     path: '/admin/dashboard'    },
-  { id: 'sellers',      label: 'Sellers',           icon: 'bag',      path: '/admin/sellers',     badge: '5' },
+  { id: 'sellers',      label: 'Sellers',           icon: 'bag',      path: '/admin/sellers' },
   { id: 'customers',    label: 'Customers',         icon: 'users',    path: '/admin/customers'    },
   { id: 'riders',       label: 'Riders / Partners', icon: 'truck',    path: '/admin/riders'       },
   { id: 'orders',       label: 'Orders',            icon: 'box',      path: '/admin/orders'       },
   { id: 'transactions', label: 'Transactions',      icon: 'receipt',  path: '/admin/transactions' },
-  { id: 'escrow',       label: 'Escrow Control',    icon: 'shield',   path: '/admin/escrow',      badge: '34' },
+  { id: 'escrow',       label: 'Escrow Control',    icon: 'shield',   path: '/admin/escrow' },
   { id: 'products',     label: 'Products',          icon: 'layers',   path: '/admin/products'     },
   { id: 'sourcing',     label: 'China Sourcing',    icon: 'globe',    path: '/admin/sourcing'     },
   { id: 'logistics',    label: 'Logistics',         icon: 'truck',    path: '/admin/logistics'    },
-  { id: 'disputes',     label: 'Disputes',          icon: 'help',     path: '/admin/disputes',    badge: '34' },
+  { id: 'disputes',     label: 'Disputes',          icon: 'help',     path: '/admin/disputes' },
   { id: 'analytics',    label: 'Revenue Analytics', icon: 'chartBar', path: '/admin/analytics'    },
   { id: 'marketing',    label: 'Marketing',         icon: 'megaphone',path: '/admin/marketing'    },
   { id: 'subscriptions',label: 'Subscriptions',     icon: 'crown',    path: '/admin/subscriptions'},
@@ -99,6 +99,7 @@ export const adminNavItems: NavItem[] = [
 ]
 
 export const adminNavFootItems: NavItem[] = [
+  { id: 'staff', label: 'Team',          icon: 'users',  path: '/admin/staff' },
   { id: 'audit', label: 'Audit Log',     icon: 'eye',    path: '/admin/audit' },
   { id: 'api',   label: 'API & Webhooks',icon: 'server', path: '/admin/api'   },
 ]

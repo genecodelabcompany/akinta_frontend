@@ -1,4 +1,4 @@
-# Environment (never commit real keys)
+# Environment & secrets
 .env
 .env.*
 !.env.example
@@ -10,6 +10,7 @@ node_modules/
 dist/
 dist-ssr/
 *.local
+*.tsbuildinfo
 
 # Logs
 *.log
@@ -22,5 +23,6 @@ scripts/*.bundle.mjs
 .DS_Store
 Thumbs.db
 .idea/
+*.swp
 .vscode/*
 !.vscode/extensions.json

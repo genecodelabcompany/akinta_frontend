@@ -39,4 +39,20 @@ export const subscriptionService = {
     const { data } = await api.post('/subscriptions', { planId, storeId, paymentMethod })
     return data?.data ?? data
   },
+
+  async cancel(storeId: string) {
+    const { data } = await api.delete('/subscriptions', { params: { storeId } })
+    return data?.data ?? data
+  },
+
+}
+
+export const subscriptionsService = {
+  async plans() { return subscriptionService.getPlans() },
+  async mySubscription(storeId: string) { return subscriptionService.getMySubscription(storeId) },
+  async subscribe(storeId: string, planId: string, paymentMethod?: 'wallet' | 'paystack', couponCode?: string) {
+    const { data } = await api.post('/subscriptions', { planId, paymentMethod, couponCode }, { params: { storeId } })
+    return data.data
+  },
+  cancel: subscriptionService.cancel,
 }

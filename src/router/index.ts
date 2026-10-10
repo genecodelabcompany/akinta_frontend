@@ -53,7 +53,7 @@ const router = createRouter({
       path: '/seller',
       component: () => import('@/layouts/SellerLayout.vue'),
       redirect: '/seller/dashboard',
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, role: 'seller' },
       children: [
         { path: 'dashboard',    component: () => import('@/views/seller/DashboardView.vue') },
         { path: 'products',     component: () => import('@/views/seller/ProductsView.vue') },
@@ -69,8 +69,8 @@ const router = createRouter({
         { path: 'subscription', component: () => import('@/views/seller/SubscriptionView.vue') },
         { path: 'shipping',     component: () => import('@/views/seller/ShippingView.vue') },
         { path: 'sourcing',     component: () => import('@/views/seller/SourcingView.vue') },
-        { path: 'settings',     component: () => import('@/views/shared/SettingsView.vue') },
-        { path: 'help',         component: () => import('@/views/shared/HelpView.vue') },
+        { path: 'settings',     component: () => import('@/views/seller/StoreSettingsView.vue') },
+        { path: 'help',         component: () => import('@/views/seller/SellerHelpView.vue') },
       ],
     },
 
@@ -79,7 +79,7 @@ const router = createRouter({
       path: '/admin',
       component: () => import('@/layouts/AdminLayout.vue'),
       redirect: '/admin/dashboard',
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, role: 'admin' },
       children: [
         { path: 'dashboard',    component: () => import('@/views/admin/DashboardView.vue') },
         { path: 'sellers',      component: () => import('@/views/admin/SellersView.vue') },
@@ -88,19 +88,18 @@ const router = createRouter({
         { path: 'transactions', component: () => import('@/views/admin/TransactionsView.vue') },
         { path: 'escrow',       component: () => import('@/views/admin/EscrowView.vue') },
         { path: 'disputes',     component: () => import('@/views/admin/DisputesView.vue') },
-        { path: 'analytics',    component: () => import('@/views/admin/AnalyticsView.vue') },
-        { path: 'riders',       component: () => import('@/views/admin/AdminRidersView.vue') },
+        { path: 'analytics',    component: () => import('@/views/admin/AdminAnalyticsView.vue') },
+        { path: 'riders',       component: () => import('@/views/admin/RidersView.vue') },
         { path: 'products',     component: () => import('@/views/admin/AdminProductsView.vue') },
-        { path: 'sourcing',     component: () => import('@/views/admin/SourcingView.vue') },
-        { path: 'logistics',    component: () => import('@/views/admin/AdminLogisticsView.vue') },
-        { path: 'marketing',    component: () => import('@/views/admin/PromotionsView.vue') },
-        { path: 'subscriptions',component: () => import('@/views/admin/SubscriptionsView.vue') },
-
-        { path: 'settings',     component: () => import('@/views/shared/SettingsView.vue') },
-        { path: 'support',      component: () => import('@/views/admin/SupportView.vue') },
-        { path: 'audit',        component: () => import('@/views/admin/AuditLogView.vue') },
-
-        { path: 'api',          component: () => import('@/views/admin/ApiWebhooksView.vue') },
+        { path: 'sourcing',     component: () => import('@/views/admin/AdminSourcingView.vue') },
+        { path: 'logistics',    component: () => import('@/views/admin/AdminDeliveryView.vue') },
+        { path: 'marketing',    component: () => import('@/views/admin/AdminMarketingView.vue') },
+        { path: 'subscriptions',component: () => import('@/views/admin/AdminSubscriptionsView.vue') },
+        { path: 'settings',     component: () => import('@/views/admin/AdminSettingsView.vue') },
+        { path: 'support',      component: () => import('@/views/admin/AdminSupportView.vue') },
+        { path: 'audit',        component: () => import('@/views/admin/AdminAuditView.vue') },
+        { path: 'api',          component: () => import('@/views/admin/AdminApiView.vue') },
+        { path: 'staff',        component: () => import('@/views/admin/AdminTeamView.vue') },
       ],
     },
 
@@ -109,11 +108,11 @@ const router = createRouter({
       path: '/logistics',
       component: () => import('@/layouts/LogisticsLayout.vue'),
       redirect: '/logistics/dashboard',
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, role: 'rider' },
       children: [
         { path: 'dashboard', component: () => import('@/views/logistics/DashboardView.vue') },
         { path: 'jobs',      component: () => import('@/views/logistics/JobsView.vue') },
-        { path: 'routes',    component: () => import('@/views/logistics/RoutesView.vue') },
+        { path: 'routes',    component: () => import('@/views/logistics/LogisticsComingSoonView.vue'), props: { title: 'Routes', icon: 'map' } },
         { path: 'earnings',  component: () => import('@/views/logistics/EarningsView.vue') },
         { path: 'team',      component: () => import('@/views/logistics/TeamView.vue') },
         { path: 'support',   component: () => import('@/views/shared/HelpView.vue') },
@@ -126,7 +125,7 @@ const router = createRouter({
       path: '/buyer',
       component: () => import('@/layouts/BuyerLayout.vue'),
       redirect: '/buyer/home',
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, role: 'buyer' },
       children: [
         { path: 'home',       component: () => import('@/views/buyer/HomeView.vue') },
         { path: 'categories', component: () => import('@/views/buyer/CategoriesView.vue') },
@@ -139,8 +138,8 @@ const router = createRouter({
         { path: 'wishlist',   component: () => import('@/views/buyer/WishlistView.vue') },
         { path: 'messages',   component: () => import('@/views/buyer/MessagesView.vue') },
         { path: 'addresses',  component: () => import('@/views/buyer/AddressesView.vue') },
-        { path: 'help',       component: () => import('@/views/shared/HelpView.vue') },
-        { path: 'settings',   component: () => import('@/views/shared/SettingsView.vue') },
+        { path: 'help',       component: () => import('@/views/buyer/HelpView.vue') },
+        { path: 'settings',   component: () => import('@/views/buyer/SettingsView.vue') },
       ],
     },
   ],
@@ -178,24 +177,37 @@ router.beforeEach((to, _from, next) => {
   const session = getSession()
   const auth    = !!session
 
+  // Must be authenticated for protected routes
   if (to.meta.requiresAuth && !auth) {
-    next('/login')
-    return
+    return next('/login')
   }
 
+  // Already logged in → keep away from the login page
   if (to.path === '/login' && auth) {
-    next(dashboards[session.role] ?? '/buyer/home')
-    return
+    return next(dashboards[session.role] ?? '/buyer/home')
   }
 
-  // Role guard — kick users who navigate to the wrong dashboard section
+  // Role guard — keep portal routes scoped to the matching account role.
   if (auth) {
     const segment = to.path.split('/')[1]
     const allowed = SEGMENT_ROLES[segment]
     if (allowed && !allowed.includes(session.role)) {
-      next(dashboards[session.role] ?? '/buyer/home')
-      return
+      return next(dashboards[session.role] ?? '/buyer/home')
     }
+  }
+
+  const requiredRole = to.meta.role as string | undefined
+  if (requiredRole && auth && session.role !== requiredRole) {
+    return next(dashboards[session.role] ?? '/buyer/home')
+  }
+
+  // Admin section permissions: the path segment (e.g. /admin/sellers → 'sellers')
+  // maps 1:1 to a permission scope. Dashboard is always allowed.
+  if (auth && session.role === 'admin' && to.path.startsWith('/admin/')) {
+    const seg = to.path.split('/')[2]
+    const perms: string[] = session.permissions || []
+    const allowed = !seg || seg === 'dashboard' || perms.includes('*') || perms.includes(seg)
+    if (!allowed) return next('/admin/dashboard')
   }
 
   next()
