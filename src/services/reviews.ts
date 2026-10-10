@@ -1,8 +1,7 @@
-import api from './api'
+import api, { API_BASE_URL } from './api'
 import axios from 'axios'
 
-const BASE = (import.meta.env.VITE_API_BASE_URL as string) || 'http://localhost:3000/api/v1'
-const pub = axios.create({ baseURL: BASE, timeout: 12000 })
+const pub = axios.create({ baseURL: API_BASE_URL, timeout: 12000 })
 
 export interface ApiReview {
   id: string

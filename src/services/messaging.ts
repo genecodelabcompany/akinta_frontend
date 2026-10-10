@@ -1,4 +1,4 @@
-import api, { getAccessToken } from './api'
+import api, { API_BASE_URL, getAccessToken } from './api'
 
 export interface ApiParticipant {
   userId: string
@@ -102,8 +102,7 @@ export const messagingService = {
   },
 
   getWebSocketUrl(): string {
-    const base = (import.meta.env.VITE_API_BASE_URL as string) || 'http://localhost:3000'
-    const url = new URL(base)
+    const url = new URL(API_BASE_URL, window.location.origin)
     return `${url.protocol}//${url.host}`
   },
 }

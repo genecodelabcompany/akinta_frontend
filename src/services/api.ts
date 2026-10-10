@@ -1,7 +1,10 @@
 import axios, { type AxiosRequestConfig, type InternalAxiosRequestConfig } from 'axios'
 import { toast } from '@/composables/useToast'
 
-const BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || 'http://localhost:3000/api/v1'
+export const API_BASE_URL = (
+  (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim()
+  || 'https://akinta-backend.onrender.com/api/v1'
+).replace(/\/+$/, '')
 
 export const ACCESS_TOKEN_KEY = 'kinta_access_token'
 export const REFRESH_TOKEN_KEY = 'kinta_refresh_token'
@@ -36,7 +39,7 @@ async function getClearAuthState() {
 
 
 const api = axios.create({
-  baseURL: BASE_URL,
+  baseURL: API_BASE_URL,
   timeout: 20000,
   headers: { 'Content-Type': 'application/json' },
 })
@@ -87,7 +90,7 @@ api.interceptors.response.use(
       isRefreshing = true
 
       try {
-        const { data } = await axios.post(`${BASE_URL}/auth/refresh`, { refreshToken })
+        const { data } = await axios.post(`${API_BASE_URL}/auth/refresh`, { refreshToken })
         const { accessToken, refreshToken: newRefresh } = data.data
         setTokens(accessToken, newRefresh)
         processQueue(accessToken)
